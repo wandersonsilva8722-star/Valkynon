@@ -1,0 +1,49 @@
+import express from "express";
+import path from "path";
+
+const app = express();
+app.use(express.json({ limit: "50kb" }));
+const { GEMINI_API_KEY, FIREBASE_API_KEY } = process.env;
+const MODEL = process.env.GEMINI_MODEL || "gemini-flash-latest";
+
+app.get("/", (req, res) => res.sendFile(path.resolve("index.html")));
+
+// Configuração pública do Firebase (a chave da IA nunca sai do servidor)
+app.get("/config", (req, res) => res.json({
+  apiKey: FIREBASE_API_KEY,
+  authDomain: "valkynon-6aec0.firebaseapp.com",
+  projectId: "valkynon-6aec0",
+  appId: "1:952522225195:web:633c8ec7662d6afea59c6e"
+}));
+
+async function logado(token) {
+  const r = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + FIREBASE_API_KEY, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ idToken: token })
+  });
+  return r.ok;
+}
+
+app.post("/narrar", async (req, res) => {
+  try {
+    const { token, historico, fichas } = req.body;
+    if (!(await logado(token))) return res.status(401).json({ erro: "Entre na sua conta novamente." });
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: "Você é o narrador de um RPG de mesa de fantasia chamado Valkynon. Responda em português, em até 120 palavras. Respeite o PV e o inventário das fichas. Não decida as ações dos jogadores. Termine perguntando o que eles fazem." }] },
+        contents: [{ role: "user", parts: [{ text: `Fichas: ${JSON.stringify(fichas)}\n\nHistória até agora:\n${historico}` }] }]
+      })
+    });
+    const d = await r.json();
+    const texto = d.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("");
+    if (!texto) { console.error(d); return res.status(502).json({ erro: "A IA não respondeu. Veja os Logs no Render." }); }
+    res.json({ texto });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ erro: "Erro no servidor." });
+  }
+});
+
+app.listen(process.env.PORT || 3000);
