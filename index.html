@@ -48,7 +48,7 @@ body.emjogo #teste{display:none}
 #abrir{width:32px;height:32px;padding:0;margin:0;border:0;border-radius:0;font-size:0;background:url(assets/botao-menu.webp) center/100% 100% no-repeat}
 #abrir:active{filter:brightness(.8)}
 #dado{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;background:#000a}
-#dado div{width:120px;height:120px;display:grid;place-items:center;font:700 56px Georgia,serif;background:#e8cd9c;color:#2b1a0e;border:8px solid #8a552a;outline:4px solid #f2a324;border-radius:20px}
+#dado div{width:120px;height:120px;display:grid;place-items:center;font:700 56px Georgia,serif;background:#e8cd9c;color:#2b1a0e;border:8px solid #543018;outline:4px solid #f2a324;border-radius:20px}
 #dado.gira div{animation:gira .5s linear infinite}
 #dado p{margin:0;font-size:24px;min-height:36px}
 @keyframes gira{50%{transform:rotate(180deg) scale(1.25)}100%{transform:rotate(360deg)}}
@@ -59,8 +59,8 @@ body.emjogo #teste{display:none}
 #jogo #log b{font-size:11px}
 #log{cursor:pointer}
 #log small{display:block;text-align:right}
-#seta{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:56px;padding:2px;margin:0;background:#8a552a;color:#ffc24a;border:3px solid #2b1a0e;z-index:4}
-#hist{position:absolute;top:48px;left:8px;right:8px;max-width:600px;margin:auto;max-height:75%;overflow:auto;padding:12px;background:#e8cd9c;color:#2b1a0e;border:5px solid #8a552a;border-radius:8px;font-size:14px;z-index:3}
+#seta{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:56px;padding:2px;margin:0;background:#543018;color:#ffc24a;border:3px solid #2b1a0e;z-index:4}
+#hist{position:absolute;top:48px;left:8px;right:8px;max-width:600px;margin:auto;max-height:75%;overflow:auto;padding:12px;background:#e8cd9c;color:#2b1a0e;border:5px solid #543018;border-radius:8px;font-size:14px;z-index:3}
 #hist p{margin:0 0 10px}
 body.emjogo #aviso{top:52px}
 @font-face{font-family:"Pixer";src:url(assets/fonte-pixer.otf) format("opentype");font-display:swap}
@@ -75,16 +75,16 @@ body,input,button,select,h1,h2,#dado div,.inv button{font-family:"Pixer",Georgia
 #seta svg{display:block;margin:0 auto}
 /* paleta da taberna */
 body{background:#24150b;color:#f3deb0}
-h1{color:#f2a324;border-bottom-color:#8a552a}
-input,select{background:#e8cd9c;color:#2b1a0e;border:3px solid #8a552a}
+h1{color:#f2a324;border-bottom-color:#543018}
+input,select{background:#e8cd9c;color:#2b1a0e;border:3px solid #543018}
 input::placeholder{color:#7a5a36}
 input:focus,select:focus,button:focus-visible{outline-color:#f2a324}
-button,#tela,#salvar,#criar{background:#8a552a;color:#fbe9c0;border:3px solid #5a3418;box-shadow:inset 0 2px 0 #b5763c}
-button:active{background:#6e4220}
-.card{border-color:#8a552a;background:#3a2414}
-.inv button{background:#e8cd9c;color:#2b1a0e;border-color:#8a552a;box-shadow:none}
+button,#tela,#salvar,#criar{background:#543018;color:#fbe9c0;border:3px solid #331c0c;box-shadow:inset 0 2px 0 #70471f}
+button:active{background:#3f2411}
+.card{border-color:#543018;background:#24150b}
+.inv button{background:#e8cd9c;color:#2b1a0e;border-color:#543018;box-shadow:none}
 .inv span{filter:sepia(.4)}
-#painel{background:#2b1a0ef2;border:4px solid #8a552a}
+#painel{background:#2b1a0ef2;border:4px solid #543018}
 #dado{background:#1a0e06bb}
 #seta,#seta:active{background:none;border:0;box-shadow:none;color:#a8662e}
 #abrir,.barra #enviar{box-shadow:none}
@@ -118,7 +118,7 @@ body.emjogo #aviso{top:88px}
 /* degradê na parte de baixo do cenário (atrás do personagem e das caixas) */
 #jogo::before{content:"";position:absolute;left:0;right:0;bottom:0;height:45%;background:linear-gradient(transparent,rgba(20,10,4,.92));pointer-events:none}
 /* painel da rodada */
-#rodada{position:relative;width:100%;max-width:600px;margin:0 auto;max-height:38%;overflow:auto;padding:8px;background:#2b1a0ef2;border:4px solid #8a552a;border-radius:8px;text-align:center;flex-shrink:0}
+#rodada{position:relative;width:100%;max-width:600px;margin:0 auto;max-height:38%;overflow:auto;padding:8px;background:#2b1a0ef2;border:4px solid #543018;border-radius:8px;text-align:center;flex-shrink:0}
 #rodada p{margin:2px 0}
 #rodada button{margin:4px 0;padding:8px;overflow-wrap:anywhere}
 #rodada button.escolhido{background:#f2a324;color:#2b1a0e}
@@ -128,7 +128,7 @@ body.emjogo #aviso{top:88px}
 .folhas{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:100%;max-width:600px}
 #rodada .folha{display:flex;flex-direction:column;gap:4px;flex:0 1 calc((100% - 16px)/3);max-width:170px;aspect-ratio:5/7;margin:0;padding:12px 9px;overflow:auto;border:0;border-radius:0;box-shadow:none;background:url(assets/papel.webp) center/100% 100% no-repeat;color:#2b1a0e;font-size:13px;font-weight:400;line-height:1.2;overflow-wrap:anywhere;image-rendering:pixelated}
 #rodada .folhas.quatro .folha{flex-basis:calc((100% - 8px)/2);max-width:150px}
-#rodada .folha b{font-size:12px;letter-spacing:1px;text-transform:uppercase;border-bottom:2px solid #8a552a}
+#rodada .folha b{font-size:12px;letter-spacing:1px;text-transform:uppercase;border-bottom:2px solid #543018}
 #rodada button.folha.escolhido{color:#2b1a0e;background-color:transparent;transform:translateY(-8px);filter:drop-shadow(0 0 8px #f2a324)}
 #abrir,#painel{z-index:5}
 body.emjogo #aviso{z-index:6}
@@ -197,7 +197,7 @@ button:focus-visible{outline:2px solid #fff1cc}
 #lista select{width:100%;min-height:44px;margin:4px 0}
 #pers{overflow-y:auto}
 /* menu: letras maiores e madeira clara */
-#menu button{font-size:24px;font-weight:700;color:#b8976c;text-shadow:0 -2px 1px #1c0d04,-1px 0 1px #2b1608,0 1px 0 #d9bd90;filter:brightness(1.45) saturate(.95)}
+#menu button{font-size:24px;font-weight:700;color:#8c6c42;text-shadow:0 -2px 1px #1c0d04,-1px 0 1px #2b1608,0 1px 0 #d9bd90;filter:brightness(1.45) saturate(.95)}
 #menu button:active{filter:brightness(1.15)}
 </style>
 </head>
@@ -682,7 +682,7 @@ function desenharVida() {
   if (!barra) {
     barra = el("div", "");
     barra.id = "vidaInimigo";
-    barra.style.cssText = "width:100%;max-width:600px;margin:0 auto;padding:6px 10px;box-sizing:border-box;background:#2b1a0ef2;color:#fff1cc;border:3px solid #8a552a;border-radius:8px;text-align:center;font-weight:bold";
+    barra.style.cssText = "width:100%;max-width:600px;margin:0 auto;padding:6px 10px;box-sizing:border-box;background:#2b1a0ef2;color:#fff1cc;border:3px solid #543018;border-radius:8px;text-align:center;font-weight:bold";
     $("rodada").before(barra);
   }
   const antes = Number(barra.dataset.vida);
