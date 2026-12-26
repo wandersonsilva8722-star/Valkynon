@@ -284,14 +284,55 @@ const ITENS = {
 const rotulo = id => `${ITENS[id]?.icone || "🎒"} ${ITENS[id]?.nome || id}`;
 const REINOS = {
   iza: { nome: "Reino de Iza", clima: "florestas", taberna: "Taberna do Carvalho",
-    missoes: ["Resgatar um lenhador perdido na mata", "Descobrir por que a árvore antiga está morrendo", "Caçar o lobo que ataca a estrada"] },
+    missoes: ["Resgatar um lenhador perdido na mata", "Descobrir por que a árvore antiga está morrendo", "Caçar o lobo que ataca a estrada",
+      "Escoltar as abelhas rainhas até o bosque",
+      "Acabar com os bandidos da ponte velha",
+      "Achar a criança que seguiu vaga-lumes",
+      "Apagar o incêndio que ronda a mata",
+      "Libertar o cervo branco das armadilhas",
+      "Recuperar o mel roubado por um urso",
+      "Investigar a cabana que anda à noite",
+      "Levar sementes sagradas à árvore antiga",
+      "Desfazer a maldição do espantalho",
+      "Descobrir quem está derrubando carvalhos",
+      "Limpar o ninho de aranhas da trilha",
+      "Recuperar a harpa dos espíritos da mata"] },
   jub: { nome: "Reino de Jub", clima: "gelo", taberna: "Taberna da Lareira",
-    missoes: ["Encontrar a caravana presa na nevasca", "Investigar os uivos no lago congelado", "Recuperar a chama sagrada da montanha"] },
+    missoes: ["Encontrar a caravana presa na nevasca", "Investigar os uivos no lago congelado", "Recuperar a chama sagrada da montanha",
+      "Caçar o urso branco que ronda a vila",
+      "Achar o ferreiro sumido na caverna",
+      "Recuperar o trenó levado por lobos",
+      "Quebrar o gelo que aprisiona um barco",
+      "Descobrir quem apagou as lareiras",
+      "Levar remédios à aldeia isolada",
+      "Investigar o brilho dentro da gruta",
+      "Deter o gigante que provoca avalanches",
+      "Resgatar mineiros presos na montanha",
+      "Recuperar o sino congelado no lago",
+      "Proteger o ovo achado na neve",
+      "Seguir as pegadas que somem no gelo"] },
   bab: { nome: "Reino de Bab", clima: "deserto", taberna: "Taberna do Oásis",
-    missoes: ["Escoltar um mercador pelas dunas", "Descobrir por que o poço da vila secou", "Explorar as ruínas soterradas"] }
+    missoes: ["Escoltar um mercador pelas dunas", "Descobrir por que o poço da vila secou", "Explorar as ruínas soterradas",
+      "Caçar o escorpião gigante das dunas",
+      "Achar a caravana engolida pela areia",
+      "Recuperar a lâmpada roubada do mercado",
+      "Desmascarar o falso vendedor de água",
+      "Resgatar o arqueólogo preso nas ruínas",
+      "Deter os ladrões de tumbas",
+      "Quebrar a maldição da múmia inquieta",
+      "Acalmar o espírito da tempestade de areia",
+      "Levar tâmaras sagradas ao velho sábio",
+      "Encontrar o falcão perdido da princesa",
+      "Decifrar o enigma da porta de pedra",
+      "Expulsar as serpentes do oásis"] }
 };
 $("reino").append(...Object.entries(REINOS).map(([k, r]) => new Option(`${r.nome} (${r.clima})`, k)));
 let cenario = "", missoes = [];
+// Sorteia três missões diferentes (feito uma vez, quando a sala é criada)
+function sortearMissoes(lista) {
+  const resto = [...lista];
+  return Array.from({ length: 3 }, () => resto.splice(Math.floor(Math.random() * resto.length), 1)[0]);
+}
 const ESPACOS = 9, VAGAS = ["p1", "p2", "p3"];
 let msgs, fichas, ficha, ultimas, meu, meuId, modo;
 const PV_MAX = 20;
@@ -486,12 +527,13 @@ $("ir").onclick = tentar(async () => {
   const codigo = modo ? Math.random().toString(36).slice(2, 8) : $("codigo").value.trim().toLowerCase().replaceAll("/", "");
   if (!codigo) throw new Error("Digite o código da sala.");
   const info = doc(db, "mesas", codigo, "meta", "info");
-  if (modo) await setDoc(info, { dono: auth.currentUser.uid, reino: $("reino").value });
+  if (modo) await setDoc(info, { dono: auth.currentUser.uid, reino: $("reino").value, missoes: sortearMissoes(REINOS[$("reino").value].missoes) });
   const sala = (await getDoc(info)).data();
   if (!sala) throw new Error("Sala não encontrada.");
   const r = REINOS[sala.reino];
-  cenario = r ? `${r.nome}, reino de ${r.clima}. A aventura começa na ${r.taberna}. Missões no quadro da taberna: ${r.missoes.join("; ")}.` : "";
-  missoes = r?.missoes || [];
+  // salas antigas, sem sorteio, continuam com as três primeiras
+  missoes = sala.missoes || r?.missoes.slice(0, 3) || [];
+  cenario = r ? `${r.nome}, reino de ${r.clima}. A aventura começa na ${r.taberna}. Missões no quadro da taberna: ${missoes.join("; ")}.` : "";
   msgs = collection(db, "mesas", codigo, "msgs");
   fichas = collection(db, "mesas", codigo, "fichas");
   const na = await getDocs(fichas);
@@ -537,7 +579,9 @@ $("sair").onclick = async () => {
 
 // ===== Rodada: todos propõem, todos votam, o vencedor joga o dado =====
 // Fases: propor -> votar -> agir. O estado fica na sala, igual para todos.
-let estado, jogadores = [], estadoRef, rodadaCol, minhaVez, dono, narrando = false, desenho = "";
+let estado, jogadores = [], estadoRef, rodadaCol, minhaVez, dono, narrando = false, desenho = "", feita = 0;
+// Escolher missão no quadro não usa o dado
+const ehMissao = o => o.texto.startsWith("Aceitamos a missão: ");
 const pulsos = {}, INICIAL = { n: 1, fase: "propor" };
 
 const ativos = () => jogadores.filter(j => j.id === auth.currentUser.uid || Date.now() - pulsos[j.id].em < 45000);
@@ -587,6 +631,10 @@ function conferir(forcar) {
     }
   }
   desenharRodada();
+  // sem botão: o narrador é chamado sozinho nas missões e se o dado já foi jogado
+  const o = estado.opcao;
+  if (estado.fase === "agir" && o.uid === auth.currentUser.uid && !narrando && feita !== estado.n && (ehMissao(o) || estado.dado != null))
+    executar(jogar);
 }
 
 function desenharRodada() {
@@ -628,12 +676,14 @@ function desenharRodada() {
     folhas.className = "folhas";
     folhas.append(folha(o));
     itens.push(el("p", `Ação vencedora`), folhas);
+    const semDado = ehMissao(o) || estado.dado != null;
+    if (semDado) itens.push(el("p", "O narrador está respondendo..."));
     if (o.uid === eu) {
-      const b = el("button", estado.dado == null ? "Jogar o dado" : "Chamar o narrador de novo", jogar);
+      const b = el("button", "Jogar o dado", jogar);
       b.disabled = narrando;
-      itens.push(b);
+      if (!semDado) itens.push(b);
     } else {
-      itens.push(el("p", `Aguardando ${o.nome} jogar o dado...`));
+      if (!semDado) itens.push(el("p", `Aguardando ${o.nome} jogar o dado...`));
       if (eu === chefe && !vivos.some(j => j.id === o.uid))
         itens.push(el("button", "Pular rodada", () => avancar(estado, { n: estado.n + 1, fase: "propor" })));
     }
@@ -651,14 +701,20 @@ async function jogar() {
     const rodada = estado;
     let dado = rodada.dado;
     if (dado == null) {
-      dado = await rolarDado();
+      const missao = ehMissao(rodada.opcao);
+      dado = missao ? -1 : await rolarDado(); // -1 = sem dado
       // grava o resultado: se o narrador falhar, o dado não é jogado de novo
       await setDoc(estadoRef, { ...rodada, dado });
-      await usarItem(rodada.opcao.texto);
-      await addDoc(msgs, { quem: meu.nome, texto: `${rodada.opcao.texto} [🎲 ${dado}/10]`, t: serverTimestamp() });
+      if (!missao) await usarItem(rodada.opcao.texto);
+      await addDoc(msgs, { quem: meu.nome, texto: missao ? rodada.opcao.texto : `${rodada.opcao.texto} [🎲 ${dado}/10]`, t: serverTimestamp() });
     }
     const historico = (await getDocs(ultimas)).docs.map(d => d.data().quem + ": " + d.data().texto).join("\n");
-    const r = await fetch("/narrar", {
+    // tenta até três vezes; se não der, libera uma nova rodada
+    let r, d;
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+      if (tentativa) await new Promise(ok => setTimeout(ok, 4000));
+      try {
+    r = await fetch("/narrar", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         token: await auth.currentUser.getIdToken(),
@@ -667,9 +723,17 @@ async function jogar() {
         fichas: (await getDocs(fichas)).docs.map(d => d.data())
       })
     });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.erro);
+    d = await r.json();
+        if (r.ok) break;
+      } catch (e) { r = null; d = { erro: e.message }; }
+    }
+    if (!r?.ok) {
+      feita = rodada.n;
+      await avancar(rodada, { n: rodada.n + 1, fase: "propor" });
+      throw new Error("O narrador não respondeu. Envie a ação de novo.");
+    }
     await addDoc(msgs, { quem: "Narrador", texto: d.texto, t: serverTimestamp() });
+    feita = rodada.n;
     await avancar(rodada, { n: rodada.n + 1, fase: "propor" });
   } finally { narrando = false; desenho = ""; conferir(); }
 }
@@ -778,7 +842,16 @@ const NPCS = {
   eremita: "assets/npc-eremita.webp",
   humano: "assets/npc-humano.webp",
   humana: "assets/npc-humana.webp",
-  elfo: "assets/npc-elfo.webp"
+  elfo: "assets/npc-elfo.webp",
+  // encontros aleatórios (o sorteio fica no server.js)
+  esqueleto: "assets/npc-esqueleto.webp",
+  cartografo: "assets/npc-cartografo.webp",
+  mago: "assets/npc-mago.webp",
+  arqueiro: "assets/npc-arqueiro.webp",
+  curandeira: "assets/npc-curandeira.webp",
+  barda: "assets/npc-barda.webp",
+  ferreira: "assets/npc-ferreira.webp",
+  viajante: "assets/npc-viajante.webp"
 };
 
 // Cenários além da taberna (o narrador escolhe com a marca [CENA: nome])
@@ -812,7 +885,7 @@ function paragrafo(f) {
 let digitando = null, completar = null;
 // Som de fala: um "murmúrio" suave que imita as vogais, gerado pelo navegador (sem arquivo)
 let audio, ultimoSom = 0;
-const TONS = { taberneiro: 115, eremita: 95, humano: 140, humana: 225, elfo: 260 };
+const TONS = { taberneiro: 115, eremita: 95, humano: 140, humana: 225, elfo: 260, esqueleto: 70, cartografo: 125, mago: 120, arqueiro: 135, curandeira: 200, barda: 240, ferreira: 210, viajante: 250 };
 const VOGAIS = { a: [800, 1200], e: [500, 1800], i: [320, 2200], o: [500, 900], u: [350, 700] };
 // o navegador só libera som depois de um toque ou clique
 addEventListener("pointerdown", () => { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); });
@@ -868,6 +941,7 @@ function desenharFala() {
     if (sprite || quem === "taberneiro") npc.classList.add("falando");
   }
   digitando = setInterval(() => {
+    if (document.getElementById("dado")) return; // espera a tela do dado sumir
     texto.textContent += letras[i++] || "";
     if (npc.classList.contains("falando")) murmurio(quem, letras[i - 1] || " ");
     caixa.scrollTop = caixa.scrollHeight;
@@ -915,7 +989,7 @@ document.getElementById("teste").onclick = () => {
   ["login","menu","sala","pers"].forEach(x => $(x).hidden = true);
   $("jogo").hidden = false;
   document.body.classList.add("emjogo");
-  const conversa = [{ quem: "Narrador", texto: "Vocês estão na taberna.\nTaberneiro: Aventureiros! Escolham uma missão: resgatar o lenhador, salvar a árvore antiga ou caçar o lobo?\nEremita: A mata guarda segredos, viajantes.\nHumano: Eu conheço a estrada, posso guiar vocês.\nHumana: Cuidado, o lobo não anda sozinho.\nElfo: A árvore antiga está chamando por ajuda." }];
+  const conversa = [{ quem: "Narrador", texto: "Vocês estão na taberna.\nTaberneiro: Aventureiros! Escolham uma missão: resgatar o lenhador, salvar a árvore antiga ou caçar o lobo?\nEremita: A mata guarda segredos, viajantes.\nHumano: Eu conheço a estrada, posso guiar vocês.\nHumana: Cuidado, o lobo não anda sozinho.\nElfo: A árvore antiga está chamando por ajuda.\nEsqueleto: Calma, só meus ossos fazem barulho.\nCartografo: Meu mapa mostra um atalho.\nMago: Sinto magia por aqui.\nArqueiro: Ouvi passos na mata.\nCurandeira: Deixem-me ver essas feridas.\nBarda: Posso cantar os feitos de vocês?\nFerreira: Essa lâmina precisa de fio.\nViajante: Vocês também estão perdidos?" }];
   const falar = (quem, texto) => { conversa.push({ quem, texto }); mostrarConversa(conversa); };
   mostrarConversa(conversa);
   $("vida").hidden = false; $("pvTexto").textContent = "20/20";
