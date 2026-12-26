@@ -215,7 +215,7 @@ h1 img{animation:flutua 4s ease-in-out infinite}
   <button class="voltar">Voltar</button>
 </section>
 <section id="jogo" hidden>
-  <img id="npc" src="assets/taberneiro.webp" alt="Taberneiro">
+  <img id="npc" src="assets/taberneiro.webp" alt="Taberneiro" hidden>
   <button id="abrir" aria-label="Menu">☰</button>
   <button id="cheia" aria-label="Tela cheia"></button>
   <button type="button" id="vida" aria-expanded="false" onclick="const t = this.lastElementChild; t.hidden = !t.hidden; this.setAttribute('aria-expanded', !t.hidden)" hidden><img src="assets/coracao.webp" alt="Vida"><span id="pvTexto" hidden></span></button>
@@ -234,7 +234,6 @@ h1 img{animation:flutua 4s ease-in-out infinite}
   <div id="rodada" hidden></div>
   <div class="barra"><input id="acao" maxlength="100" placeholder="O que você faz?"><button id="enviar">Enviar</button></div>
 </section>
-<button id="teste">Testar aventura</button>
 <p id="aviso" role="status"></p>
 </main>
 <script type="module">
@@ -648,6 +647,12 @@ function lerBoatos(lista) {
 
 // Escolher missão no quadro não usa o dado
 const ehMissao = o => o.texto.startsWith("Aceitamos a missão: ");
+// Ir a um lugar: o dado decide como é a viagem
+const ehViagem = t => /\b(ir|vou|vamos|seguir|sigo|seguimos|partir|parto|partimos|viajar|viajo|viajamos|voltar|volto|voltamos|entrar|entro|entramos|caminhar|caminhamos)\b.{0,30}?\b(floresta|mata|trilha|arvore|lago|caverna|gruta|oasis|ruinas|taberna)\b/.test(igual(t));
+// Conversar, olhar e descansar não têm risco
+const CALMA = /^(eu |nos )?(vou |vamos |quero |queremos )?(pergunt|convers|fal[ae]|dig[oa]|dizer|olh|observ|descans|agradec|aceit|recus|cumpriment|esper|respond|cham)/;
+const ARRISCADO = /atac|roub|furt|pul[ae]|escal|convenc|engan|ment[ei]|intimid|lut[ae]|mat[ae]|invad|arromb|negoci/;
+const semRisco = o => ehMissao(o) || (!o.luta && !ehViagem(o.texto) && CALMA.test(igual(o.texto)) && !ARRISCADO.test(igual(o.texto)));
 const pulsos = {}, INICIAL = { n: 1, fase: "propor" };
 
 const ativos = () => jogadores.filter(j => j.id === auth.currentUser.uid || Date.now() - pulsos[j.id].em < 45000);
@@ -704,7 +709,7 @@ function conferir(forcar) {
   desenharRodada();
   // sem botão: o narrador é chamado sozinho nas missões e se o dado já foi jogado
   const o = estado.opcao;
-  if (estado.fase === "agir" && o.uid === auth.currentUser.uid && !narrando && feita !== estado.n && (ehMissao(o) || estado.dado != null))
+  if (estado.fase === "agir" && o.uid === auth.currentUser.uid && !narrando && feita !== estado.n && (semRisco(o) || estado.dado != null))
     executar(jogar);
 }
 
@@ -749,7 +754,7 @@ function desenharRodada() {
     folhas.className = "folhas";
     folhas.append(folha(o));
     itens.push(el("p", o.luta ? "Rodada de batalha" : "Ação vencedora"), folhas);
-    const semDado = ehMissao(o) || estado.dado != null;
+    const semDado = semRisco(o) || estado.dado != null;
     if (semDado) itens.push(el("p", "O narrador está respondendo..."));
     if (o.uid === eu) {
       const b = el("button", "Jogar o dado", jogar);
@@ -774,14 +779,15 @@ async function jogar() {
     const rodada = estado;
     let dado = rodada.dado;
     if (dado == null) {
-      const missao = ehMissao(rodada.opcao);
-      dado = missao ? -1 : await rolarDado(); // -1 = sem dado
+      const missao = semRisco(rodada.opcao);
+      const viagem = !rodada.opcao.luta && ehViagem(rodada.opcao.texto);
+      dado = missao ? -1 : await rolarDado(viagem); // -1 = sem dado
       // grava o resultado: se o narrador falhar, o dado não é jogado de novo
       await setDoc(estadoRef, { ...rodada, dado });
       const luta_ = rodada.opcao.luta;
       if (!missao && !luta_) await usarItem(rodada.opcao.texto); // na batalha, cada um já gastou o seu
       const golpe = luta_ ? ` [GOLPE: ${calcularGolpe(dado, rodada.opcao.ataques)}]` : "";
-      await addDoc(msgs, { quem: meu.nome, texto: missao ? rodada.opcao.texto : `${rodada.opcao.texto} [🎲 ${dado}/20]${golpe}`, t: serverTimestamp() });
+      await addDoc(msgs, { quem: meu.nome, texto: missao ? rodada.opcao.texto : `${rodada.opcao.texto} [🎲 ${dado}/20]${viagem ? " (viagem)" : golpe}`, t: serverTimestamp() });
     }
     lerLuta((await getDocs(query(msgs, orderBy("t")))).docs.map(d => d.data()));
     const historico = (await getDocs(ultimas)).docs.map(d => d.data().quem + ": " + d.data().texto).join("\n");
@@ -918,7 +924,7 @@ $("enviar").onclick = tentar(async () => {
 </script>
 <script>
 // Dado de 0 a 10 com efeito de giro
-async function rolarDado() {
+async function rolarDado(viagem) {
   const tela = document.createElement("div"), face = document.createElement("div"), frase = document.createElement("p");
   tela.id = "dado"; tela.className = "gira"; tela.append(face, frase); document.body.append(tela);
   const sortear = () => 1 + Math.floor(Math.random() * 20);
@@ -927,7 +933,7 @@ async function rolarDado() {
   clearInterval(troca);
   const n = sortear();
   tela.className = ""; face.textContent = n;
-  frase.textContent = n === 1 ? "Deu muito errado!" : n <= 7 ? "Deu errado" : n <= 13 ? "Mais ou menos" : n <= 19 ? "Deu certo" : "Deu muito certo!";
+  frase.textContent = viagem ? (n <= 7 ? "Algo acontece no caminho!" : n <= 13 ? "Um pequeno imprevisto" : "Viagem tranquila") : n === 1 ? "Deu muito errado!" : n <= 7 ? "Deu errado" : n <= 13 ? "Mais ou menos" : n <= 19 ? "Deu certo" : "Deu muito certo!";
   await new Promise(ok => setTimeout(ok, 1300));
   tela.remove();
   return n;
@@ -972,9 +978,27 @@ const FIM = /\[\s*FIM DA BATALHA\s*\]/gi;
 const GOLPE = /\[GOLPE: (\d+)\]/;
 
 const OURO = /\[\s*OURO\s*:\s*([^\]:]+?)\s*:\s*\+?(\d+)\s*\]/gi;
-let cena = "taberna";
+let cena = "taberna", entrou = false;
 function mudarCena(nova) {
-  cena = CENARIOS[nova] ? nova : "taberna";
+  const destino = CENARIOS[nova] ? nova : "taberna";
+  // na primeira leitura (ao entrar na sala) não há viagem
+  const viajou = entrou && destino !== cena;
+  entrou = true;
+  cena = destino;
+  if (!viajou) return pintarCena();
+  document.getElementById("viagem")?.remove();
+  const tela = document.createElement("div");
+  tela.id = "viagem";
+  tela.setAttribute("role", "status");
+  tela.textContent = "Viajando até o local...";
+  tela.style.cssText = "position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:#000;color:#fff1cc;font-size:24px;text-align:center;padding:24px";
+  document.body.append(tela);
+  tela.animate([{ opacity: .6 }, { opacity: 1 }], { duration: 600, iterations: 4, direction: "alternate" });
+  // o cenário troca por trás da tela de carregamento
+  setTimeout(pintarCena, 300);
+  setTimeout(() => tela.remove(), 2500);
+}
+function pintarCena() {
   document.getElementById("jogo").style.backgroundImage = cena === "taberna" ? ""
     : `linear-gradient(rgba(0,0,0,.08),rgba(0,0,0,.08)),url(${CENARIOS[cena]})`;
 }
@@ -1015,11 +1039,16 @@ function murmurio(quem, letra) {
   voz.start(agora);
   voz.stop(agora + 0.13);
 }
+const TABERNEIRO = "assets/taberneiro.webp";
+// "**O Cartógrafo**" e "Cartografo" são o mesmo personagem
+const chaveNPC = nome => nome.toLowerCase().normalize("NFD").replace(/\p{M}|[*_"]/gu, "").trim().replace(/^(o|a) /, "");
+// carrega as imagens antes da primeira fala
+for (const src of [TABERNEIRO, ...Object.values(NPCS)]) new Image().src = src;
 function desenharFala() {
   const caixa = document.getElementById("log"), npc = document.getElementById("npc");
   clearInterval(digitando); digitando = null; npc.classList.remove("falando");
   const f = falas[atual];
-  if (!f) return caixa.replaceChildren();
+  if (!f) { npc.hidden = true; return caixa.replaceChildren(); }
   const p = paragrafo({ nome: f.nome, texto: "" }), texto = p.appendChild(document.createTextNode(""));
   caixa.replaceChildren(p); caixa.scrollTop = 0;
   const letras = Array.from(f.texto);
@@ -1032,20 +1061,22 @@ function desenharFala() {
       mais.textContent = "toque para continuar ▼"; p.append(mais);
     }
   };
-  // mostra o NPC que está falando; o taberneiro só aparece na taberna
-  const quem = f.nome.trim().toLowerCase();
-  npc.dataset.taberneiro ||= npc.src;
-  if (quem !== "narrador" || npc.dataset.cena !== cena) {
-    const sprite = NPCS[quem];
-    npc.src = sprite || npc.dataset.taberneiro;
-    npc.alt = sprite ? f.nome : "Taberneiro";
-    npc.hidden = !sprite && cena !== "taberna";
-    npc.dataset.cena = cena;
-    // só o personagem que está na tela pula enquanto fala
-    if (sprite || quem === "taberneiro") npc.classList.add("falando");
+  // Só aparece quem está falando. Narrador e jogadores ficam sem personagem.
+  const quem = chaveNPC(f.nome);
+  const sprite = f.npc && (quem === "taberneiro" ? TABERNEIRO : NPCS[quem]);
+  npc.hidden = !sprite;
+  if (sprite) {
+    npc.alt = f.nome;
+    // esconde até carregar, para não mostrar o personagem anterior
+    if (npc.getAttribute("src") !== sprite) {
+      npc.style.visibility = "hidden";
+      npc.onload = () => npc.style.visibility = "";
+      npc.src = sprite;
+    }
+    npc.classList.add("falando");
   }
   digitando = setInterval(() => {
-    if (document.getElementById("dado")) return; // espera a tela do dado sumir
+    if (document.getElementById("dado") || document.getElementById("viagem")) return; // espera a tela do dado sumir
     texto.textContent += letras[i++] || "";
     if (npc.classList.contains("falando")) murmurio(quem, letras[i - 1] || " ");
     caixa.scrollTop = caixa.scrollHeight;
@@ -1055,7 +1086,7 @@ function desenharFala() {
 function mostrarConversa(mensagens) {
   const separar = ({ quem, texto }) => texto.replace(MARCA, "").replace(GOLPE, (_, v) => `\n💥 Golpe: ${v} de dano.\n`).replace(INICIO, (_, n) => `\n⚔️ Começa a batalha contra ${n}!\n`).replace(FIM, "\n🏳️ A batalha acabou.\n").replace(CONCLUIDA, (_, m) => `\n✅ Missão concluída: ${m}.\n`).replace(DERROTADO, "\n👑 O chefão do reino foi derrotado!\n").replace(BOATO, (_, s, n, fato) => `\n📜 Boato ${s === "+" ? "bom" : "ruim"}: ${n} ${fato}.\n`).replace(DANO, (_, n, v) => `\n⚔️ ${n} perde ${Math.min(12, v)} PV.\n`).replace(ITEM, (_, n, item) => `\n🎁 ${n} recebe: ${item}.\n`).replace(OURO, (_, n, v) => `\n🪙 ${n} ganha ${Math.min(50, v)} de ouro.\n`).split("\n").filter(l => l.trim()).map(linha => {
     const fala = quem === "Narrador" && linha.match(/^([^:]{2,25}):\s*(.+)/);
-    return { nome: fala ? fala[1] : quem, texto: fala ? fala[2] : linha };
+    return { nome: fala ? fala[1].replace(/[*_]/g, "").trim() : quem, texto: fala ? fala[2].replace(/^\*+\s*/, "") : linha, npc: !!fala };
   });
   const hist = document.getElementById("hist");
   hist.replaceChildren(...mensagens.flatMap(separar).map(paragrafo));
@@ -1087,40 +1118,6 @@ document.getElementById("bolsaHud").onclick = e => {
   if (e.target.id === "bolsaHud" || e.target.id === "fecharBolsa") e.currentTarget.hidden = true;
 };
 
-// Modo de teste: só mostra a tela, sem login, Firebase ou IA
-document.getElementById("teste").onclick = () => {
-  const $ = id => document.getElementById(id);
-  ["login","menu","sala","pers"].forEach(x => $(x).hidden = true);
-  $("jogo").hidden = false;
-  document.body.classList.add("emjogo");
-  const conversa = [{ quem: "Narrador", texto: "Vocês estão na taberna.\nTaberneiro: Aventureiros! Escolham uma missão: resgatar o lenhador, salvar a árvore antiga ou caçar o lobo?\nEremita: A mata guarda segredos, viajantes.\nHumano: Eu conheço a estrada, posso guiar vocês.\nHumana: Cuidado, o lobo não anda sozinho.\nElfo: A árvore antiga está chamando por ajuda.\nEsqueleto: Calma, só meus ossos fazem barulho.\nCartografo: Meu mapa mostra um atalho.\nMago: Sinto magia por aqui.\nArqueiro: Ouvi passos na mata.\nCurandeira: Deixem-me ver essas feridas.\nBarda: Posso cantar os feitos de vocês?\nFerreira: Essa lâmina precisa de fio.\nViajante: Vocês também estão perdidos?" }];
-  const falar = (quem, texto) => { conversa.push({ quem, texto }); mostrarConversa(conversa); };
-  mostrarConversa(conversa);
-  $("vida").hidden = false; $("pvTexto").textContent = "20/20";
-  // itens de exemplo na bolsa
-  const grade = document.createElement("div"), exemplo = ["🔥 Tocha", "🗡️ Adaga"];
-  grade.className = "inv";
-  for (let i = 0; i < 9; i++) {
-    const b = document.createElement("button"), [icone, nome] = (exemplo[i] || "").split(" ");
-    if (nome) { const sp = document.createElement("span"); sp.textContent = icone; b.append(sp, nome); }
-    grade.append(b);
-  }
-  $("mochila").replaceChildren(grade);
-  $("cod").textContent = "Modo de teste (nada é salvo)";
-  $("abrir").onclick = () => $("painel").hidden = !$("painel").hidden;
-  $("cheia").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
-  $("sair").onclick = () => location.reload();
-  let passo = 0;
-  $("enviar").onclick = async () => {
-    const texto = $("acao").value.trim();
-    if (!texto) return;
-    $("acao").value = ""; $("enviar").disabled = true;
-    falar("Você", `${texto} [🎲 ${await rolarDado()}/20]`);
-    const nomes = Object.keys(CENARIOS), proxima = nomes[passo++ % nomes.length];
-    falar("Narrador", `[CENA: ${proxima}]\nVocês chegam a um novo lugar: ${proxima}. Envie outra ação para seguir viagem.`);
-    $("enviar").disabled = false;
-  };
-};
 </script>
 </body>
 </html>
