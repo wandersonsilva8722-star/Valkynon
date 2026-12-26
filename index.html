@@ -404,7 +404,7 @@ async function morrer(relato) {
   await addDoc(msgs, { quem: "Narrador", texto: `${meu.nome} caiu em combate e morreu.`, t: serverTimestamp() });
   const tela = el("div", ""), sair = el("button", "Voltar ao menu", () => location.reload());
   tela.id = "morte";
-  const cenaFinal = relato.replace(MARCA, "").replace(DANO, "").replace(ITEM, "").replace(OURO, "").trim();
+  const cenaFinal = relato.replace(MARCA, "").replace(DANO, "").replace(ITEM, "").replace(OURO, "").replace(BOATO, "").replace(CONCLUIDA, "").replace(DERROTADO, "").replace(INICIO, "").replace(FIM, "").trim();
   tela.append(el("h2", `${meu.nome} morreu`), el("p", cenaFinal), el("p", "O personagem foi excluído."), sair);
   document.body.append(tela);
 }
@@ -533,6 +533,7 @@ $("ir").onclick = tentar(async () => {
   const r = REINOS[sala.reino];
   // salas antigas, sem sorteio, continuam com as três primeiras
   missoes = sala.missoes || r?.missoes.slice(0, 3) || [];
+  chefe = CHEFES[sala.reino] || "";
   cenario = r ? `${r.nome}, reino de ${r.clima}. A aventura começa na ${r.taberna}. Missões no quadro da taberna: ${missoes.join("; ")}.` : "";
   msgs = collection(db, "mesas", codigo, "msgs");
   fichas = collection(db, "mesas", codigo, "fichas");
@@ -562,6 +563,10 @@ $("ir").onclick = tentar(async () => {
   $("cod").textContent = "Código da sala: " + codigo + " · " + meu.nome;
   ultimas = query(msgs, orderBy("t"), limitToLast(30));
   onSnapshot(query(msgs, orderBy("t")), s => {
+      lerBoatos(s.docs.map(d => d.data()));
+      lerLuta(s.docs.map(d => d.data()));
+      lerProgresso(s.docs.map(d => d.data()));
+      conferir();
       mostrarConversa(s.docs.map(d => d.data()));
       fila = fila.then(() => executar(() => receberItens(s.docs, codigo)))
         .then(() => executar(() => aplicarDanos(s.docs, codigo)));
@@ -618,7 +623,12 @@ function conferir(forcar) {
   if (estado.fase === "propor") {
     const opcoes = vivos.filter(j => daRodada(j) && j.texto).map(j => ({ uid: j.id, nome: j.nome, texto: j.texto }));
     if (opcoes.length && (forcar || vivos.every(j => daRodada(j) && j.texto)))
-      executar(() => avancar(estado, opcoes.length === 1
+      // na batalha não há votação: todas as ações valem, com um só dado
+      executar(() => avancar(estado, emLuta()
+        ? { n: estado.n, fase: "agir", opcao: { uid: auth.currentUser.uid, nome: "Grupo", luta: true,
+            ataques: opcoes.filter(o => o.texto !== "defende").length,
+            texto: "Rodada de batalha — " + opcoes.map(o => `${o.nome}: ${o.texto}`).join("; ") } }
+        : opcoes.length === 1
         ? { n: estado.n, fase: "agir", opcao: opcoes[0] }
         : { n: estado.n, fase: "votar", opcoes }));
   } else if (estado.fase === "votar") {
@@ -642,10 +652,10 @@ function desenharRodada() {
   const enviei = daRodada(meuDoc) && !!meuDoc.texto, votei = daRodada(meuDoc) ? meuDoc.voto : null;
   const chefe = vivos.some(j => j.id === dono) ? dono : vivos.map(j => j.id).sort()[0];
   const feitos = vivos.filter(j => daRodada(j) && (estado.fase === "votar" ? j.voto : j.texto)).length;
-  const chave = JSON.stringify([estado, enviei, votei, chefe, feitos, vivos.length, narrando]);
+  const chave = JSON.stringify([estado, enviei, votei, chefe, feitos, vivos.length, narrando, emLuta()]);
   $("enviar").disabled = estado.fase !== "propor" || enviei;
   $("acao").disabled = $("enviar").disabled;
-  $("acao").placeholder = estado.fase !== "propor" ? "Aguarde a próxima rodada" : enviei ? "Ação enviada" : "Sua sugestão de ação";
+  $("acao").placeholder = estado.fase !== "propor" ? "Aguarde a próxima rodada" : enviei ? "Ação enviada" : emLuta() ? "Ou escreva um truque / use um item" : "Sua sugestão de ação";
   if (chave === desenho) return;
   desenho = chave;
   const itens = [];
@@ -656,8 +666,10 @@ function desenharRodada() {
     return f;
   };
   if (estado.fase === "propor") {
+    if (emLuta() && !enviei) for (const [rotuloBotao, texto] of [["⚔️ Atacar", "ataca"], ["🛡️ Defender", "defende"]])
+      itens.push(el("button", rotuloBotao, () => setDoc(minhaVez, { n: estado.n, texto, voto: null }, { merge: true })));
     if (enviei) itens.push(el("p", `Aguardando as ações: ${feitos}/${vivos.length}`));
-    if (eu === chefe && feitos && feitos < vivos.length) itens.push(el("button", "Votar sem esperar", () => conferir(true)));
+    if (eu === chefe && feitos && feitos < vivos.length) itens.push(el("button", emLuta() ? "Lutar sem esperar" : "Votar sem esperar", () => conferir(true)));
   } else if (estado.fase === "votar") {
     itens.push(el("p", `Vote na ação: ${feitos}/${vivos.length}`));
     const folhas = el("div", "");
@@ -675,7 +687,7 @@ function desenharRodada() {
     const folhas = el("div", "");
     folhas.className = "folhas";
     folhas.append(folha(o));
-    itens.push(el("p", `Ação vencedora`), folhas);
+    itens.push(el("p", o.luta ? "Rodada de batalha" : "Ação vencedora"), folhas);
     const semDado = ehMissao(o) || estado.dado != null;
     if (semDado) itens.push(el("p", "O narrador está respondendo..."));
     if (o.uid === eu) {
@@ -705,9 +717,12 @@ async function jogar() {
       dado = missao ? -1 : await rolarDado(); // -1 = sem dado
       // grava o resultado: se o narrador falhar, o dado não é jogado de novo
       await setDoc(estadoRef, { ...rodada, dado });
-      if (!missao) await usarItem(rodada.opcao.texto);
-      await addDoc(msgs, { quem: meu.nome, texto: missao ? rodada.opcao.texto : `${rodada.opcao.texto} [🎲 ${dado}/10]`, t: serverTimestamp() });
+      const luta_ = rodada.opcao.luta;
+      if (!missao && !luta_) await usarItem(rodada.opcao.texto); // na batalha, cada um já gastou o seu
+      const golpe = luta_ ? ` [GOLPE: ${calcularGolpe(dado, rodada.opcao.ataques)}]` : "";
+      await addDoc(msgs, { quem: meu.nome, texto: missao ? rodada.opcao.texto : `${rodada.opcao.texto} [🎲 ${dado}/20]${golpe}`, t: serverTimestamp() });
     }
+    lerLuta((await getDocs(query(msgs, orderBy("t")))).docs.map(d => d.data()));
     const historico = (await getDocs(ultimas)).docs.map(d => d.data().quem + ": " + d.data().texto).join("\n");
     // tenta até três vezes; se não der, libera uma nova rodada
     let r, d;
@@ -720,6 +735,12 @@ async function jogar() {
         token: await auth.currentUser.getIdToken(),
         historico,
         cenario,
+        batalha: luta,
+        boatos: boatos.slice(-15),
+        fama: fama(),
+        chefe: chefeLiberado() ? chefe : "",
+        chefeVencido: venceu,
+        concluidas: missoes.filter(m => feitas.has(semPonto(m))),
         fichas: (await getDocs(fichas)).docs.map(d => d.data())
       })
     });
@@ -741,15 +762,28 @@ async function jogar() {
 // Quadro e loja abrem só pelo diálogo, na taberna (ex.: "quero ver a loja")
 const PEDIDO = /\b(ver|vejo|olhar|olho|olhamos|abrir|abro|mostra|mostre|visitar|visito)\b.*\b(loja|quadro|missao|missoes)\b/;
 function abrirQuadro() {
-  $("papeis").replaceChildren(...missoes.map(m => {
+  const lista = chefeLiberado() ? [`Enfrentar o chefão: ${chefe}`] : missoes;
+  $("papeis").replaceChildren(...lista.map(m => {
+    const pronta = chefeLiberado() ? venceu : feitas.has(semPonto(m));
     const papel = el("button", "", async () => {
       if (morto || estado?.fase !== "propor") return;
       $("quadro").hidden = true;
       await setDoc(minhaVez, { n: estado.n, texto: `Aceitamos a missão: ${m}`, voto: null }, { merge: true });
     });
-    papel.append(el("span", m));
+    papel.append(el("span", pronta ? `✔ ${m}` : m));
+    papel.disabled = pronta;
     return papel;
   }));
+  // cartaz para quem tem dois ou mais boatos ruins
+  const ruins = boatos.filter(b => !b.bom).map(b => b.nome.trim());
+  const procurados = [...new Set(ruins.filter(n => ruins.filter(x => x === n).length >= 2))];
+  $("procurado")?.remove();
+  if (procurados.length) {
+    const cartaz = el("div", `PROCURADO: ${procurados.join(", ")}`);
+    cartaz.id = "procurado";
+    cartaz.style.cssText = "position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;max-width:90%;padding:6px 12px;background:#e8d5a5;color:#7a1710;border:3px double #7a1710;font-weight:bold;text-align:center";
+    $("quadro").append(cartaz);
+  }
   $("quadro").hidden = false;
 }
 function atualizarQuadro() {
@@ -767,7 +801,7 @@ let vendendo = false, marcado = null;
 function desenharLoja() {
   const lista = vendendo ? meu.itens : Object.keys(PRECOS);
   const id = lista[marcado];
-  const preco = id && (vendendo ? Math.max(1, Math.floor((PRECOS[id] || 4) / 2)) : PRECOS[id]);
+  const preco = id && (vendendo ? Math.max(1, Math.floor((PRECOS[id] || 4) / 2)) : precoCompra(id));
   $("vitrine").replaceChildren(...lista.slice(0, 12).map((item, i) => {
     const b = el("button", ITENS[item]?.icone || "🎒", () => { marcado = i; desenharLoja(); });
     b.style.cssText = POSICOES[i];
@@ -798,9 +832,9 @@ $("lojaAcao").onclick = tentar(async () => {
     meu.ouro += Math.max(1, Math.floor((PRECOS[id] || 4) / 2));
     marcado = null;
   } else {
-    if (meu.ouro < PRECOS[id]) return aviso("Ouro insuficiente");
+    if (meu.ouro < precoCompra(id)) return aviso("Ouro insuficiente");
     if (meu.itens.length >= ESPACOS) return aviso("Bolsa cheia");
-    meu.ouro -= PRECOS[id];
+    meu.ouro -= precoCompra(id);
     meu.itens.push(id);
   }
   desenharLoja();
@@ -816,6 +850,7 @@ $("enviar").onclick = tentar(async () => {
     $("acao").value = "";
     return pedido[2] === "loja" ? abrirLoja() : abrirQuadro();
   }
+  if (emLuta()) await usarItem(texto);
   await setDoc(minhaVez, { n: estado.n, texto, voto: null }, { merge: true });
   $("acao").value = "";
 });
@@ -825,13 +860,13 @@ $("enviar").onclick = tentar(async () => {
 async function rolarDado() {
   const tela = document.createElement("div"), face = document.createElement("div"), frase = document.createElement("p");
   tela.id = "dado"; tela.className = "gira"; tela.append(face, frase); document.body.append(tela);
-  const sortear = () => Math.floor(Math.random() * 11);
+  const sortear = () => 1 + Math.floor(Math.random() * 20);
   const troca = setInterval(() => face.textContent = sortear(), 80);
   await new Promise(ok => setTimeout(ok, 1500));
   clearInterval(troca);
   const n = sortear();
   tela.className = ""; face.textContent = n;
-  frase.textContent = n === 0 ? "Deu muito errado!" : n <= 3 ? "Deu errado" : n <= 6 ? "Mais ou menos" : n <= 9 ? "Deu certo" : "Deu muito certo!";
+  frase.textContent = n === 1 ? "Deu muito errado!" : n <= 7 ? "Deu errado" : n <= 13 ? "Mais ou menos" : n <= 19 ? "Deu certo" : "Deu muito certo!";
   await new Promise(ok => setTimeout(ok, 1300));
   tela.remove();
   return n;
@@ -867,6 +902,73 @@ const CENARIOS = {
 const MARCA = /\[\s*CENA\s*:\s*([^\]]*)\]/gi;
 const DANO = /\[\s*DANO\s*:\s*([^\]:]+?)\s*:\s*-?(\d+)\s*\]/gi;
 const ITEM = /\[\s*ITEM\s*:\s*([^\]:]+?)\s*:\s*([^\]]+?)\s*\]/gi;
+// Boatos: o mundo lembra do que o grupo fez (vêm das marcas do narrador)
+const BOATO = /\[\s*BOATO\s*([+-])\s*:\s*([^\]:]+?)\s*:\s*([^\]]+?)\s*\]/gi;
+let boatos = [];
+const fama = () => boatos.reduce((t, b) => t + (b.bom ? 1 : -1), 0);
+// fama 2 ou mais: 20% de desconto; -2 ou menos: 25% mais caro
+const precoCompra = id => Math.max(1, Math.round(PRECOS[id] * (fama() >= 2 ? 0.8 : fama() <= -2 ? 1.25 : 1)));
+// Chefão: liberado quando as três missões do quadro são concluídas
+const CHEFES = { iza: "Rainha dos Espinhos", jub: "Dragão de Gelo", bab: "Faraó das Areias" };
+const CONCLUIDA = /\[\s*CONCLUIDA\s*:\s*([^\]]+?)\s*\]/gi;
+const DERROTADO = /\[\s*CHEFE DERROTADO\s*\]/gi;
+let feitas = new Set(), chefe = "", venceu = false;
+const semPonto = t => igual(t).replace(/[."']+$/g, "").trim();
+const chefeLiberado = () => missoes.length > 0 && missoes.every(m => feitas.has(semPonto(m)));
+function lerProgresso(lista) {
+  const textos = lista.filter(m => m.quem === "Narrador").map(m => m.texto);
+  feitas = new Set(textos.flatMap(t => [...t.matchAll(CONCLUIDA)].map(x => semPonto(x[1]))));
+  // só vale depois do chefão liberado
+  venceu = chefeLiberado() && luta?.forca === "chefe" && luta.vida === 0;
+}
+// ===== Batalha: a vida do inimigo é contada pelo jogo, a partir das mensagens =====
+const VIDA = { fraco: 4, medio: 7, forte: 10, chefe: 18 };
+const FORCA_DADO = [0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 5];
+const INICIO = /\[\s*BATALHA\s*:\s*([^\]:]+?)\s*:\s*([^\]]+?)\s*\]/gi;
+const FIM = /\[\s*FIM DA BATALHA\s*\]/gi;
+const GOLPE = /\[GOLPE: (\d+)\]/;
+let luta = null;
+const emLuta = () => !!luta && luta.vida > 0;
+// ataques em conjunto, com dado 7 ou mais, somam dano
+const calcularGolpe = (dado, ataques) => ataques ? FORCA_DADO[dado] + (dado >= 14 ? (ataques - 1) * 2 : 0) : 0;
+function lerLuta(lista) {
+  luta = null;
+  for (const m of lista) {
+    if (m.quem === "Narrador") {
+      for (const [, nome, f] of m.texto.matchAll(INICIO)) {
+        const forca = VIDA[igual(f)] ? igual(f) : "medio";
+        if (!emLuta()) luta = { nome, forca, max: VIDA[forca], vida: VIDA[forca] };
+      }
+      if (m.texto.search(FIM) >= 0 && emLuta()) luta = null;
+    } else if (emLuta() && m.texto.startsWith("Rodada de batalha")) {
+      luta.vida = Math.max(0, luta.vida - Number(m.texto.match(GOLPE)?.[1] || 0));
+    }
+  }
+  desenharVida();
+}
+function desenharVida() {
+  let barra = $("vidaInimigo");
+  if (!emLuta()) return barra?.remove();
+  if (!barra) {
+    barra = el("div", "");
+    barra.id = "vidaInimigo";
+    barra.style.cssText = "width:100%;max-width:600px;margin:0 auto;padding:6px 10px;box-sizing:border-box;background:#2b1a0ef2;color:#fff1cc;border:3px solid #8a552a;border-radius:8px;text-align:center;font-weight:bold";
+    $("rodada").before(barra);
+  }
+  const antes = Number(barra.dataset.vida);
+  const fundo = el("div", ""), cheio = el("div", "");
+  fundo.style.cssText = "height:12px;margin-top:4px;background:#000;border-radius:6px;overflow:hidden";
+  cheio.style.cssText = `height:100%;width:${100 * luta.vida / luta.max}%;background:#c0261b`;
+  fundo.append(cheio);
+  barra.replaceChildren(el("span", `⚔️ ${luta.nome} · ${luta.vida}/${luta.max}`), fundo);
+  if (luta.vida < antes) barra.animate([{ translate: "-8px" }, { translate: "8px" }, { translate: "0" }], { duration: 120, iterations: 3 });
+  barra.dataset.vida = luta.vida;
+}
+function lerBoatos(lista) {
+  boatos = lista.filter(m => m.quem === "Narrador")
+    .flatMap(m => [...m.texto.matchAll(BOATO)].map(([, s, nome, fato]) => ({ bom: s === "+", nome, fato })));
+}
+
 const OURO = /\[\s*OURO\s*:\s*([^\]:]+?)\s*:\s*\+?(\d+)\s*\]/gi;
 let cena = "taberna";
 function mudarCena(nova) {
@@ -949,7 +1051,7 @@ function desenharFala() {
   }, 35);
 }
 function mostrarConversa(mensagens) {
-  const separar = ({ quem, texto }) => texto.replace(MARCA, "").replace(DANO, (_, n, v) => `\n⚔️ ${n} perde ${Math.min(12, v)} PV.\n`).replace(ITEM, (_, n, item) => `\n🎁 ${n} recebe: ${item}.\n`).replace(OURO, (_, n, v) => `\n🪙 ${n} ganha ${Math.min(50, v)} de ouro.\n`).split("\n").filter(l => l.trim()).map(linha => {
+  const separar = ({ quem, texto }) => texto.replace(MARCA, "").replace(GOLPE, (_, v) => `\n💥 Golpe: ${v} de dano.\n`).replace(INICIO, (_, n) => `\n⚔️ Começa a batalha contra ${n}!\n`).replace(FIM, "\n🏳️ A batalha acabou.\n").replace(CONCLUIDA, (_, m) => `\n✅ Missão concluída: ${m}.\n`).replace(DERROTADO, "\n👑 O chefão do reino foi derrotado!\n").replace(BOATO, (_, s, n, fato) => `\n📜 Boato ${s === "+" ? "bom" : "ruim"}: ${n} ${fato}.\n`).replace(DANO, (_, n, v) => `\n⚔️ ${n} perde ${Math.min(12, v)} PV.\n`).replace(ITEM, (_, n, item) => `\n🎁 ${n} recebe: ${item}.\n`).replace(OURO, (_, n, v) => `\n🪙 ${n} ganha ${Math.min(50, v)} de ouro.\n`).split("\n").filter(l => l.trim()).map(linha => {
     const fala = quem === "Narrador" && linha.match(/^([^:]{2,25}):\s*(.+)/);
     return { nome: fala ? fala[1] : quem, texto: fala ? fala[2] : linha };
   });
@@ -1011,7 +1113,7 @@ document.getElementById("teste").onclick = () => {
     const texto = $("acao").value.trim();
     if (!texto) return;
     $("acao").value = ""; $("enviar").disabled = true;
-    falar("Você", `${texto} [🎲 ${await rolarDado()}/10]`);
+    falar("Você", `${texto} [🎲 ${await rolarDado()}/20]`);
     const nomes = Object.keys(CENARIOS), proxima = nomes[passo++ % nomes.length];
     falar("Narrador", `[CENA: ${proxima}]\nVocês chegam a um novo lugar: ${proxima}. Envie outra ação para seguir viagem.`);
     $("enviar").disabled = false;
