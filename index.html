@@ -108,7 +108,7 @@ body:not(.emjogo) #aviso:empty{display:none}
 /* dado de pedra */
 #dado div{width:150px;height:150px;border:0;outline:0;border-radius:0;background:url(assets/dado.webp) center/100% 100% no-repeat;color:#fbe9c0;text-shadow:0 3px 0 #2b1a0e,0 0 6px #2b1a0e}
 /* vida e morte */
-button#vida{position:absolute;top:48px;left:8px;width:auto;min-height:32px;margin:0;padding:4px;background:none;border:0;border-radius:0;box-shadow:none;color:#fbe9c0;text-shadow:0 2px 0 #2b1a0e,0 0 4px #2b1a0e}
+button#vida{position:absolute;top:48px;left:8px;width:auto;min-height:32px;margin:0;padding:0;background:none;border:0;border-radius:0;box-shadow:none;color:#fbe9c0;text-shadow:0 2px 0 #2b1a0e,0 0 4px #2b1a0e}
 body.emjogo #aviso{top:88px}
 #morte{position:fixed;inset:0;z-index:6;overflow:auto;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;padding:24px;background:#140a04f2;text-align:center}
 #morte button{max-width:320px}
@@ -136,7 +136,19 @@ body.emjogo #aviso{z-index:6}
 .inv{grid-template-columns:repeat(3,1fr)}
 #vida{display:flex;align-items:center;gap:6px}
 #vida[hidden]{display:none}
-#vida img{width:20px;height:20px;image-rendering:pixelated}
+/* quadro de missões */
+button#bQuadro{position:absolute;top:48px;right:48px;width:32px;height:32px;min-height:0;padding:0;margin:0;border:0;background:none;box-shadow:none;font-size:24px}
+#quadro{position:fixed;inset:0;z-index:5;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:12px;padding:12px 0;background:#000c}
+#quadro[hidden],button#bQuadro[hidden]{display:none}
+.placa{position:relative;flex-shrink:0;width:min(100%,700px,110vh);aspect-ratio:1123/789;background:url(assets/quadro-missoes.webp) center/100% 100% no-repeat;image-rendering:pixelated;container-type:inline-size}
+#papeis{position:absolute;left:11%;width:77%;top:34%;display:flex;justify-content:center;gap:2%}
+#papeis button{position:relative;width:32%;aspect-ratio:64/100;min-height:0;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:url(assets/papel-missao.webp) center/100% 100% no-repeat}
+#papeis span{position:absolute;left:9%;right:9%;top:46%;bottom:6%;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#3a2210;font-size:clamp(9px,3cqw,18px);line-height:1.15;font-weight:700;text-align:center;text-shadow:none}
+#quadro>button{width:auto;min-width:160px}
+.inv button.raro,#mochila .inv button.raro{color:#ffd54a;filter:drop-shadow(0 0 5px #ffd54a)}
+.opcoes-item{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;margin-top:8px;color:#fbe9c0}
+.opcoes-item button{width:auto;margin:0;padding:8px 16px}
+#vida img{width:32px;height:32px;object-fit:contain;image-rendering:pixelated}
 #pvTexto[hidden]{display:none}
 button#bolsa{position:absolute;top:48px;right:8px;width:32px;height:32px;min-height:0;padding:0;margin:0;border:0;border-radius:0;box-shadow:none;background:url(assets/icone-bolsa.webp) center/contain no-repeat;image-rendering:pixelated}
 button#bolsa:active{filter:brightness(.8)}
@@ -189,6 +201,8 @@ button#bolsa:active{filter:brightness(.8)}
   <button id="cheia" aria-label="Tela cheia"></button>
   <button type="button" id="vida" aria-expanded="false" onclick="const t = this.lastElementChild; t.hidden = !t.hidden; this.setAttribute('aria-expanded', !t.hidden)" hidden><img src="assets/coracao.webp" alt="Vida"><span id="pvTexto" hidden></span></button>
   <button id="bolsa" aria-label="Bolsa"></button>
+  <button id="bQuadro" aria-label="Quadro de missões" hidden>📜</button>
+  <div id="quadro" hidden><div class="placa"><div id="papeis"></div></div><button id="fecharQuadro">Fechar</button></div>
   <div id="bolsaHud" hidden><div id="mochila"></div><button id="fecharBolsa">Fechar</button></div>
   <div id="painel" hidden>
     <p id="cod"></p>
@@ -214,11 +228,41 @@ const app = initializeApp(await (await fetch("/config")).json());
 const auth = getAuth(app), db = getFirestore(app);
 // ===== ITENS: adicione novos aqui. Não mude o id de um item já usado =====
 const ITENS = {
-  tocha:  { nome: "Tocha",  icone: "🔥" },
-  adaga:  { nome: "Adaga",  icone: "🗡️" },
-  pocao:  { nome: "Poção",  icone: "🧪" },
-  corda:  { nome: "Corda",  icone: "🪢" }
+  tocha:    { nome: "Tocha",    icone: "🔥" },
+  adaga:    { nome: "Adaga",    icone: "🗡️" },
+  pocao:    { nome: "Poção",    icone: "🧪", gasta: true, cura: 8 },
+  corda:    { nome: "Corda",    icone: "🪢" },
+  erva:     { nome: "Erva",     icone: "🌿", gasta: true, cura: 4 },
+  pao:      { nome: "Pão",      icone: "🍞", gasta: true, cura: 3 },
+  bomba:    { nome: "Bomba",    icone: "💣", gasta: true },
+  chave:    { nome: "Chave",    icone: "🗝️" },
+  mapa:     { nome: "Mapa",     icone: "🗺️" },
+  lanterna: { nome: "Lanterna", icone: "🏮" },
+  arco:     { nome: "Arco",     icone: "🏹" },
+  escudo:   { nome: "Escudo",   icone: "🛡️" },
+  amuleto:  { nome: "Amuleto",  icone: "📿" },
+  flauta:   { nome: "Flauta",   icone: "🪈" },
+  lupa:     { nome: "Lupa",     icone: "🔍" },
+  queijo:   { nome: "Queijo",    icone: "🧀", gasta: true, cura: 3 },
+  maca:     { nome: "Maçã",      icone: "🍎", gasta: true, cura: 2 },
+  pergaminho: { nome: "Pergaminho", icone: "📜", gasta: true },
+  rede:     { nome: "Rede",      icone: "🕸️" },
+  machado:  { nome: "Machado",   icone: "🪓" },
+  picareta: { nome: "Picareta",  icone: "⛏️" },
+  anel:     { nome: "Anel",      icone: "💍" },
+  cristal:  { nome: "Cristal",   icone: "💎" },
+  moeda:    { nome: "Moeda",     icone: "🪙", gasta: true },
+  pena:     { nome: "Pena",      icone: "🪶" },
+  // muito raros
+  capa:     { nome: "Capa da Invisibilidade", icone: "🧥", raro: true },
+  espada:   { nome: "Espada Lendária",   icone: "⚔️", raro: true },
+  elixir:   { nome: "Elixir da Fênix",   icone: "❤️‍🔥", raro: true, gasta: true, cura: 20 },
+  ovo:      { nome: "Ovo de Dragão",     icone: "🥚", raro: true },
+  botas:    { nome: "Botas Aladas",      icone: "👢", raro: true },
+  ampulheta:{ nome: "Ampulheta do Tempo", icone: "⏳", raro: true, gasta: true },
+  coroa:    { nome: "Coroa do Rei",      icone: "👑", raro: true }
 };
+const rotulo = id => `${ITENS[id]?.icone || "🎒"} ${ITENS[id]?.nome || id}`;
 const REINOS = {
   iza: { nome: "Reino de Iza", clima: "florestas", taberna: "Taberna do Carvalho",
     missoes: ["Resgatar um lenhador perdido na mata", "Descobrir por que a árvore antiga está morrendo", "Caçar o lobo que ataca a estrada"] },
@@ -228,7 +272,7 @@ const REINOS = {
     missoes: ["Escoltar um mercador pelas dunas", "Descobrir por que o poço da vila secou", "Explorar as ruínas soterradas"] }
 };
 $("reino").append(...Object.entries(REINOS).map(([k, r]) => new Option(`${r.nome} (${r.clima})`, k)));
-let cenario = "";
+let cenario = "", missoes = [], quadroVisto = false;
 const ESPACOS = 9, VAGAS = ["p1", "p2", "p3"];
 let msgs, fichas, ficha, ultimas, meu, meuId, modo;
 const PV_MAX = 20;
@@ -258,6 +302,27 @@ async function aplicarDanos(docs, codigo) {
   if (meu.pv > 0) return salvar();
   await morrer(relato);
 }
+// Itens que o narrador entregou (baús, aventura e missões secundárias)
+async function receberItens(docs, codigo) {
+  if (morto) return;
+  let ate = meu.achados[codigo], mudou = false, perdidos = [];
+  for (const d of docs) {
+    const m = d.data();
+    if (m.quem !== "Narrador" || !m.t || m.t.toMillis() <= meu.achados[codigo]) continue;
+    for (const [, quem, nome] of m.texto.matchAll(ITEM)) {
+      if (igual(quem) !== igual(meu.nome)) continue;
+      const id = Object.keys(ITENS).find(k => igual(ITENS[k].nome) === igual(nome)) || nome.trim().slice(0, 24);
+      if (meu.itens.length >= ESPACOS) perdidos.push(nome.trim());
+      else meu.itens.push(id);
+      ate = m.t.toMillis(); mudou = true;
+    }
+  }
+  if (!mudou) return;
+  meu.achados[codigo] = ate;
+  await salvar();
+  desenharBolsa();
+  if (perdidos.length) $("aviso").textContent = "Inventário cheio, ficou para trás: " + perdidos.join(", ");
+}
 async function morrer(relato) {
   morto = true;
   $("enviar").disabled = true;
@@ -267,7 +332,7 @@ async function morrer(relato) {
   await addDoc(msgs, { quem: "Narrador", texto: `${meu.nome} caiu em combate e morreu.`, t: serverTimestamp() });
   const tela = el("div", ""), sair = el("button", "Voltar ao menu", () => location.reload());
   tela.id = "morte";
-  const cenaFinal = relato.replace(MARCA, "").replace(DANO, "").trim();
+  const cenaFinal = relato.replace(MARCA, "").replace(DANO, "").replace(ITEM, "").trim();
   tela.append(el("h2", `${meu.nome} morreu`), el("p", cenaFinal), el("p", "O personagem foi excluído."), sair);
   document.body.append(tela);
 }
@@ -306,26 +371,45 @@ async function salvar() {
 }
 
 function mochila(p, id, depois) {
-  const caixa = el("div", ""), grade = el("div", ""), escolha = el("select", "");
+  const caixa = el("div", ""), grade = el("div", ""), opcoes = el("div", "");
   grade.className = "inv";
+  opcoes.className = "opcoes-item";
   for (let i = 0; i < ESPACOS; i++) {
-    const item = ITENS[p.itens[i]];
-    const b = el("button", item ? item.nome : p.itens[i] || "", async () => {
-      if (!p.itens[i]) return;
-      if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Soltar?"; return; }
-      p.itens.splice(i, 1); meu = p; meuId = id; await salvar(); depois();
+    const tem = p.itens[i];
+    const b = el("button", tem ? ITENS[tem]?.nome || tem : "", () => {
+      if (!tem) return;
+      const botoes = [];
+      // "Usar" só aparece na bolsa durante a aventura
+      if (!$("jogo").hidden) botoes.push(el("button", "Usar", () => {
+        if (estado?.fase !== "propor") throw new Error("Espere a hora de propor uma ação para usar o item.");
+        $("acao").value = `Uso ${rotulo(tem)} `;
+        $("bolsaHud").hidden = true;
+        $("acao").focus();
+      }));
+      botoes.push(el("button", "Soltar", async () => {
+        p.itens.splice(i, 1); meu = p; meuId = id; await salvar(); depois();
+      }));
+      opcoes.replaceChildren(el("span", rotulo(tem)), ...botoes);
     });
-    if (item) b.prepend(el("span", item.icone));
+    if (ITENS[tem]?.raro) b.classList.add("raro");
+    if (tem) b.prepend(el("span", ITENS[tem]?.icone || "🎒"));
     grade.append(b);
   }
-  escolha.append(new Option("+ Pegar item", ""), ...Object.entries(ITENS).map(([k, v]) => new Option(v.nome, k)));
-  escolha.onchange = tentar(async () => {
-    if (p.itens.length >= ESPACOS) throw new Error("Inventário cheio.");
-    p.itens.push(escolha.value); meu = p; meuId = id; await salvar(); depois();
-  });
-  caixa.append(grade, escolha);
+  caixa.append(grade, opcoes);
   return caixa;
 }
+// Gasta o item citado na ação vencedora e aplica a cura
+async function usarItem(texto) {
+  const i = meu.itens.findIndex(id => texto.includes(rotulo(id)));
+  const item = ITENS[meu.itens[i]];
+  if (!item?.gasta) return;
+  meu.itens.splice(i, 1);
+  if (item.cura) { meu.pv = Math.min(PV_MAX, meu.pv + item.cura); mostrarPV(); }
+  await salvar();
+  desenharBolsa();
+}
+
+const desenharBolsa = () => $("mochila").replaceChildren(mochila(meu, meuId, desenharBolsa));
 
 async function telaPersonagens() {
   const todos = await meus();
@@ -376,6 +460,7 @@ $("ir").onclick = tentar(async () => {
   if (!sala) throw new Error("Sala não encontrada.");
   const r = REINOS[sala.reino];
   cenario = r ? `${r.nome}, reino de ${r.clima}. A aventura começa na ${r.taberna}. Missões oferecidas pelo taberneiro: ${r.missoes.join("; ")}.` : "";
+  missoes = r?.missoes || [];
   msgs = collection(db, "mesas", codigo, "msgs");
   fichas = collection(db, "mesas", codigo, "fichas");
   const na = await getDocs(fichas);
@@ -387,23 +472,26 @@ $("ir").onclick = tentar(async () => {
     throw new Error("Esse nome não pode ser usado nesta sala. Escolha outro personagem.");
   meu.pv = Math.min(meu.pv, PV_MAX);
   meu.danos ||= {};
-  if (!(codigo in meu.danos)) {
+  meu.achados ||= {};
+  if (!(codigo in meu.danos) || !(codigo in meu.achados)) {
     const ultimo = (await getDocs(query(msgs, orderBy("t"), limitToLast(1)))).docs[0];
-    meu.danos[codigo] = ultimo?.data().t?.toMillis() || 0;
+    const agora = ultimo?.data().t?.toMillis() || 0;
+    meu.danos[codigo] ??= agora;
+    meu.achados[codigo] ??= agora;
   }
   ficha = doc(fichas, auth.currentUser.uid);
   await salvar();
   if (modo) await addDoc(msgs, { quem: "Narrador", t: serverTimestamp(), texto:
     `Vocês estão na ${r.taberna}, no ${r.nome}.\nTaberneiro: Aventureiros! Escolham uma missão:\n` +
     r.missoes.map((m, i) => `${i + 1}. ${m}`).join("\n") });
-  const desenhar = () => $("mochila").replaceChildren(mochila(meu, meuId, desenhar));
-  desenhar();
+  desenharBolsa();
   mostrarPV();
   $("cod").textContent = "Código da sala: " + codigo + " · " + meu.nome;
   ultimas = query(msgs, orderBy("t"), limitToLast(30));
   onSnapshot(query(msgs, orderBy("t")), s => {
       mostrarConversa(s.docs.map(d => d.data()));
-      fila = fila.then(() => executar(() => aplicarDanos(s.docs, codigo)));
+      fila = fila.then(() => executar(() => receberItens(s.docs, codigo)))
+        .then(() => executar(() => aplicarDanos(s.docs, codigo)));
     },
     e => $("aviso").textContent = e.message);
   mostrar("jogo");
@@ -522,6 +610,7 @@ function desenharRodada() {
   $("rodada").classList.toggle("mesa", estado.fase !== "propor");
   $("rodada").replaceChildren(...itens);
   $("rodada").hidden = !itens.length;
+  atualizarQuadro();
 }
 
 async function jogar() {
@@ -534,6 +623,7 @@ async function jogar() {
       dado = await rolarDado();
       // grava o resultado: se o narrador falhar, o dado não é jogado de novo
       await setDoc(estadoRef, { ...rodada, dado });
+      await usarItem(rodada.opcao.texto);
       await addDoc(msgs, { quem: meu.nome, texto: `${rodada.opcao.texto} [🎲 ${dado}/10]`, t: serverTimestamp() });
     }
     const historico = (await getDocs(ultimas)).docs.map(d => d.data().quem + ": " + d.data().texto).join("\n");
@@ -552,6 +642,28 @@ async function jogar() {
     await avancar(rodada, { n: rodada.n + 1, fase: "propor" });
   } finally { narrando = false; desenho = ""; conferir(); }
 }
+
+// Quadro de missões: abre sozinho na primeira rodada e fica no 📜 enquanto o grupo está na taberna
+function abrirQuadro() {
+  $("papeis").replaceChildren(...missoes.map(m => {
+    const papel = el("button", "", async () => {
+      if (morto || estado?.fase !== "propor") return;
+      $("quadro").hidden = true;
+      await setDoc(minhaVez, { n: estado.n, texto: `Aceitamos a missão: ${m}`, voto: null }, { merge: true });
+    });
+    papel.append(el("span", m));
+    return papel;
+  }));
+  $("quadro").hidden = false;
+}
+function atualizarQuadro() {
+  const pode = estado.fase === "propor" && cena === "taberna" && missoes.length > 0;
+  $("bQuadro").hidden = !pode;
+  if (!pode) $("quadro").hidden = true;
+  else if (estado.n === 1 && !quadroVisto) { quadroVisto = true; abrirQuadro(); }
+}
+$("bQuadro").onclick = abrirQuadro;
+$("fecharQuadro").onclick = () => $("quadro").hidden = true;
 
 $("enviar").onclick = tentar(async () => {
   const texto = $("acao").value.trim().replaceAll("[", "(").replaceAll("]", ")").slice(0, 100);
@@ -597,6 +709,7 @@ const CENARIOS = {
 };
 const MARCA = /\[\s*CENA\s*:\s*([^\]]*)\]/gi;
 const DANO = /\[\s*DANO\s*:\s*([^\]:]+?)\s*:\s*-?(\d+)\s*\]/gi;
+const ITEM = /\[\s*ITEM\s*:\s*([^\]:]+?)\s*:\s*([^\]]+?)\s*\]/gi;
 let cena = "taberna";
 function mudarCena(nova) {
   cena = CENARIOS[nova] ? nova : "taberna";
@@ -648,7 +761,7 @@ function desenharFala() {
   }, 35);
 }
 function mostrarConversa(mensagens) {
-  const separar = ({ quem, texto }) => texto.replace(MARCA, "").replace(DANO, (_, n, v) => `\n⚔️ ${n} perde ${Math.min(12, v)} PV.\n`).split("\n").filter(l => l.trim()).map(linha => {
+  const separar = ({ quem, texto }) => texto.replace(MARCA, "").replace(DANO, (_, n, v) => `\n⚔️ ${n} perde ${Math.min(12, v)} PV.\n`).replace(ITEM, (_, n, item) => `\n🎁 ${n} recebe: ${item}.\n`).split("\n").filter(l => l.trim()).map(linha => {
     const fala = quem === "Narrador" && linha.match(/^([^:]{2,25}):\s*(.+)/);
     return { nome: fala ? fala[1] : quem, texto: fala ? fala[2] : linha };
   });
