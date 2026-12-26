@@ -810,6 +810,34 @@ function paragrafo(f) {
   return p;
 }
 let digitando = null, completar = null;
+// Som de fala: um "murmúrio" suave que imita as vogais, gerado pelo navegador (sem arquivo)
+let audio, ultimoSom = 0;
+const TONS = { taberneiro: 115, eremita: 95, humano: 140, humana: 225, elfo: 260 };
+const VOGAIS = { a: [800, 1200], e: [500, 1800], i: [320, 2200], o: [500, 900], u: [350, 700] };
+// o navegador só libera som depois de um toque ou clique
+addEventListener("pointerdown", () => { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); });
+function murmurio(quem, letra) {
+  const formantes = VOGAIS[letra.toLowerCase().normalize("NFD")[0]];
+  if (!formantes || audio?.state !== "running" || audio.currentTime - ultimoSom < 0.11) return;
+  ultimoSom = audio.currentTime;
+  const voz = audio.createOscillator(), volume = audio.createGain(), agora = audio.currentTime;
+  const tom = (TONS[quem] || 170) * (0.92 + Math.random() * 0.16);
+  voz.type = "sawtooth";
+  voz.frequency.setValueAtTime(tom, agora);
+  voz.frequency.linearRampToValueAtTime(tom * (0.9 + Math.random() * 0.2), agora + 0.11);
+  // entrada e saída suaves, sem estalo
+  volume.gain.setValueAtTime(0, agora);
+  volume.gain.linearRampToValueAtTime(0.12, agora + 0.025);
+  volume.gain.linearRampToValueAtTime(0, agora + 0.12);
+  for (const f of formantes) {
+    const filtro = audio.createBiquadFilter();
+    filtro.type = "bandpass"; filtro.frequency.value = f; filtro.Q.value = 6;
+    voz.connect(filtro).connect(volume);
+  }
+  volume.connect(audio.destination);
+  voz.start(agora);
+  voz.stop(agora + 0.13);
+}
 function desenharFala() {
   const caixa = document.getElementById("log"), npc = document.getElementById("npc");
   clearInterval(digitando); digitando = null; npc.classList.remove("falando");
@@ -841,6 +869,7 @@ function desenharFala() {
   }
   digitando = setInterval(() => {
     texto.textContent += letras[i++] || "";
+    if (npc.classList.contains("falando")) murmurio(quem, letras[i - 1] || " ");
     caixa.scrollTop = caixa.scrollHeight;
     if (i >= letras.length) completar();
   }, 35);
