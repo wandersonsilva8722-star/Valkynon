@@ -585,6 +585,67 @@ $("sair").onclick = async () => {
 // ===== Rodada: todos propõem, todos votam, o vencedor joga o dado =====
 // Fases: propor -> votar -> agir. O estado fica na sala, igual para todos.
 let estado, jogadores = [], estadoRef, rodadaCol, minhaVez, dono, narrando = false, desenho = "", feita = 0;
+// Boatos: o mundo lembra do que o grupo fez (vêm das marcas do narrador)
+let boatos = [];
+const fama = () => boatos.reduce((t, b) => t + (b.bom ? 1 : -1), 0);
+// fama 2 ou mais: 20% de desconto; -2 ou menos: 25% mais caro
+const precoCompra = id => Math.max(1, Math.round(PRECOS[id] * (fama() >= 2 ? 0.8 : fama() <= -2 ? 1.25 : 1)));
+// Chefão: liberado quando as três missões do quadro são concluídas
+const CHEFES = { iza: "Rainha dos Espinhos", jub: "Dragão de Gelo", bab: "Faraó das Areias" };
+let feitas = new Set(), chefe = "", venceu = false;
+const semPonto = t => igual(t).replace(/[."']+$/g, "").trim();
+const chefeLiberado = () => missoes.length > 0 && missoes.every(m => feitas.has(semPonto(m)));
+function lerProgresso(lista) {
+  const textos = lista.filter(m => m.quem === "Narrador").map(m => m.texto);
+  feitas = new Set(textos.flatMap(t => [...t.matchAll(CONCLUIDA)].map(x => semPonto(x[1]))));
+  // só vale depois do chefão liberado
+  venceu = chefeLiberado() && luta?.forca === "chefe" && luta.vida === 0;
+}
+// ===== Batalha: a vida do inimigo é contada pelo jogo, a partir das mensagens =====
+const VIDA = { fraco: 4, medio: 7, forte: 10, chefe: 18 };
+const FORCA_DADO = [0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 5];
+let luta = null;
+const emLuta = () => !!luta && luta.vida > 0;
+// ataques em conjunto, com dado 7 ou mais, somam dano
+const calcularGolpe = (dado, ataques) => ataques ? FORCA_DADO[dado] + (dado >= 14 ? (ataques - 1) * 2 : 0) : 0;
+function lerLuta(lista) {
+  luta = null;
+  for (const m of lista) {
+    if (m.quem === "Narrador") {
+      for (const [, nome, f] of m.texto.matchAll(INICIO)) {
+        const forca = VIDA[igual(f)] ? igual(f) : "medio";
+        if (!emLuta()) luta = { nome, forca, max: VIDA[forca], vida: VIDA[forca] };
+      }
+      if (m.texto.search(FIM) >= 0 && emLuta()) luta = null;
+    } else if (emLuta() && m.texto.startsWith("Rodada de batalha")) {
+      luta.vida = Math.max(0, luta.vida - Number(m.texto.match(GOLPE)?.[1] || 0));
+    }
+  }
+  desenharVida();
+}
+function desenharVida() {
+  let barra = $("vidaInimigo");
+  if (!emLuta()) return barra?.remove();
+  if (!barra) {
+    barra = el("div", "");
+    barra.id = "vidaInimigo";
+    barra.style.cssText = "width:100%;max-width:600px;margin:0 auto;padding:6px 10px;box-sizing:border-box;background:#2b1a0ef2;color:#fff1cc;border:3px solid #8a552a;border-radius:8px;text-align:center;font-weight:bold";
+    $("rodada").before(barra);
+  }
+  const antes = Number(barra.dataset.vida);
+  const fundo = el("div", ""), cheio = el("div", "");
+  fundo.style.cssText = "height:12px;margin-top:4px;background:#000;border-radius:6px;overflow:hidden";
+  cheio.style.cssText = `height:100%;width:${100 * luta.vida / luta.max}%;background:#c0261b`;
+  fundo.append(cheio);
+  barra.replaceChildren(el("span", `⚔️ ${luta.nome} · ${luta.vida}/${luta.max}`), fundo);
+  if (luta.vida < antes) barra.animate([{ translate: "-8px" }, { translate: "8px" }, { translate: "0" }], { duration: 120, iterations: 3 });
+  barra.dataset.vida = luta.vida;
+}
+function lerBoatos(lista) {
+  boatos = lista.filter(m => m.quem === "Narrador")
+    .flatMap(m => [...m.texto.matchAll(BOATO)].map(([, s, nome, fato]) => ({ bom: s === "+", nome, fato })));
+}
+
 // Escolher missão no quadro não usa o dado
 const ehMissao = o => o.texto.startsWith("Aceitamos a missão: ");
 const pulsos = {}, INICIAL = { n: 1, fase: "propor" };
@@ -902,72 +963,13 @@ const CENARIOS = {
 const MARCA = /\[\s*CENA\s*:\s*([^\]]*)\]/gi;
 const DANO = /\[\s*DANO\s*:\s*([^\]:]+?)\s*:\s*-?(\d+)\s*\]/gi;
 const ITEM = /\[\s*ITEM\s*:\s*([^\]:]+?)\s*:\s*([^\]]+?)\s*\]/gi;
-// Boatos: o mundo lembra do que o grupo fez (vêm das marcas do narrador)
+// Marcas de boatos, missões e batalha (usadas também pelo módulo acima)
 const BOATO = /\[\s*BOATO\s*([+-])\s*:\s*([^\]:]+?)\s*:\s*([^\]]+?)\s*\]/gi;
-let boatos = [];
-const fama = () => boatos.reduce((t, b) => t + (b.bom ? 1 : -1), 0);
-// fama 2 ou mais: 20% de desconto; -2 ou menos: 25% mais caro
-const precoCompra = id => Math.max(1, Math.round(PRECOS[id] * (fama() >= 2 ? 0.8 : fama() <= -2 ? 1.25 : 1)));
-// Chefão: liberado quando as três missões do quadro são concluídas
-const CHEFES = { iza: "Rainha dos Espinhos", jub: "Dragão de Gelo", bab: "Faraó das Areias" };
 const CONCLUIDA = /\[\s*CONCLUIDA\s*:\s*([^\]]+?)\s*\]/gi;
 const DERROTADO = /\[\s*CHEFE DERROTADO\s*\]/gi;
-let feitas = new Set(), chefe = "", venceu = false;
-const semPonto = t => igual(t).replace(/[."']+$/g, "").trim();
-const chefeLiberado = () => missoes.length > 0 && missoes.every(m => feitas.has(semPonto(m)));
-function lerProgresso(lista) {
-  const textos = lista.filter(m => m.quem === "Narrador").map(m => m.texto);
-  feitas = new Set(textos.flatMap(t => [...t.matchAll(CONCLUIDA)].map(x => semPonto(x[1]))));
-  // só vale depois do chefão liberado
-  venceu = chefeLiberado() && luta?.forca === "chefe" && luta.vida === 0;
-}
-// ===== Batalha: a vida do inimigo é contada pelo jogo, a partir das mensagens =====
-const VIDA = { fraco: 4, medio: 7, forte: 10, chefe: 18 };
-const FORCA_DADO = [0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 5];
 const INICIO = /\[\s*BATALHA\s*:\s*([^\]:]+?)\s*:\s*([^\]]+?)\s*\]/gi;
 const FIM = /\[\s*FIM DA BATALHA\s*\]/gi;
 const GOLPE = /\[GOLPE: (\d+)\]/;
-let luta = null;
-const emLuta = () => !!luta && luta.vida > 0;
-// ataques em conjunto, com dado 7 ou mais, somam dano
-const calcularGolpe = (dado, ataques) => ataques ? FORCA_DADO[dado] + (dado >= 14 ? (ataques - 1) * 2 : 0) : 0;
-function lerLuta(lista) {
-  luta = null;
-  for (const m of lista) {
-    if (m.quem === "Narrador") {
-      for (const [, nome, f] of m.texto.matchAll(INICIO)) {
-        const forca = VIDA[igual(f)] ? igual(f) : "medio";
-        if (!emLuta()) luta = { nome, forca, max: VIDA[forca], vida: VIDA[forca] };
-      }
-      if (m.texto.search(FIM) >= 0 && emLuta()) luta = null;
-    } else if (emLuta() && m.texto.startsWith("Rodada de batalha")) {
-      luta.vida = Math.max(0, luta.vida - Number(m.texto.match(GOLPE)?.[1] || 0));
-    }
-  }
-  desenharVida();
-}
-function desenharVida() {
-  let barra = $("vidaInimigo");
-  if (!emLuta()) return barra?.remove();
-  if (!barra) {
-    barra = el("div", "");
-    barra.id = "vidaInimigo";
-    barra.style.cssText = "width:100%;max-width:600px;margin:0 auto;padding:6px 10px;box-sizing:border-box;background:#2b1a0ef2;color:#fff1cc;border:3px solid #8a552a;border-radius:8px;text-align:center;font-weight:bold";
-    $("rodada").before(barra);
-  }
-  const antes = Number(barra.dataset.vida);
-  const fundo = el("div", ""), cheio = el("div", "");
-  fundo.style.cssText = "height:12px;margin-top:4px;background:#000;border-radius:6px;overflow:hidden";
-  cheio.style.cssText = `height:100%;width:${100 * luta.vida / luta.max}%;background:#c0261b`;
-  fundo.append(cheio);
-  barra.replaceChildren(el("span", `⚔️ ${luta.nome} · ${luta.vida}/${luta.max}`), fundo);
-  if (luta.vida < antes) barra.animate([{ translate: "-8px" }, { translate: "8px" }, { translate: "0" }], { duration: 120, iterations: 3 });
-  barra.dataset.vida = luta.vida;
-}
-function lerBoatos(lista) {
-  boatos = lista.filter(m => m.quem === "Narrador")
-    .flatMap(m => [...m.texto.matchAll(BOATO)].map(([, s, nome, fato]) => ({ bom: s === "+", nome, fato })));
-}
 
 const OURO = /\[\s*OURO\s*:\s*([^\]:]+?)\s*:\s*\+?(\d+)\s*\]/gi;
 let cena = "taberna";
