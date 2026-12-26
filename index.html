@@ -186,6 +186,16 @@ button#bolsa:active{filter:brightness(.8)}
 h1 img{animation:flutua 4s ease-in-out infinite}
 @keyframes flutua{50%{transform:translateY(-8px)}}
 @media (prefers-reduced-motion:reduce){h1 img{animation:none}}
+/* sem o retângulo de destaque ao tocar e escrever */
+*{-webkit-tap-highlight-color:transparent}
+button:focus,input:focus,select:focus{outline:none;box-shadow:none}
+button:focus-visible{outline:2px solid #fff1cc}
+.vagas{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#lista .seta-vaga{width:56px;min-height:48px;margin:0}
+.retrato{display:block;height:34dvh;max-width:100%;object-fit:contain;margin:0 auto;image-rendering:pixelated}
+#lista .card>button.mais{display:block;width:100%;min-height:40dvh;font-size:64px}
+#lista select{width:100%;min-height:44px;margin:4px 0}
+#pers{overflow-y:auto}
 </style>
 </head>
 <body>
@@ -206,7 +216,7 @@ h1 img{animation:flutua 4s ease-in-out infinite}
 <section id="sala" hidden>
   <select id="quem" aria-label="Personagem"></select>
   <select id="reino" aria-label="Reino"></select>
-  <input id="codigo" placeholder="Código da sala">
+  <input autocomplete="off" id="codigo" placeholder="Código da sala">
   <button id="ir"></button>
   <button class="voltar">Voltar</button>
 </section>
@@ -225,14 +235,14 @@ h1 img{animation:flutua 4s ease-in-out infinite}
   <div id="bolsaHud" hidden><div id="mochila"></div><button id="fecharBolsa">Fechar</button></div>
   <div id="painel" hidden>
     <p id="cod"></p>
-    <label>PV (máximo 20) <input id="pv" readonly></label>
+    <label>PV (máximo 20) <input autocomplete="off" id="pv" readonly></label>
       <button id="sair">Sair da sala</button>
   </div>
   <button id="seta" aria-label="Ver conversa"><svg viewBox="0 0 12 7" width="18" height="11" fill="currentColor" shape-rendering="crispEdges"><path d="M0 0h1v2h-1zM1 1h1v2h-1zM2 2h1v2h-1zM3 3h1v2h-1zM4 4h1v2h-1zM5 5h1v2h-1zM11 0h1v2h-1zM10 1h1v2h-1zM9 2h1v2h-1zM8 3h1v2h-1zM7 4h1v2h-1zM6 5h1v2h-1z"/></svg></button>
   <div id="hist" hidden></div>
   <div id="log"></div>
   <div id="rodada" hidden></div>
-  <div class="barra"><input id="acao" maxlength="100" placeholder="O que você faz?"><button id="enviar">Enviar</button></div>
+  <div class="barra"><input autocomplete="off" id="acao" maxlength="100" placeholder="O que você faz?"><button id="enviar">Enviar</button></div>
 </section>
 <p id="aviso" role="status"></p>
 </main>
@@ -482,30 +492,67 @@ async function usarItem(texto) {
 
 const desenharBolsa = () => $("mochila").replaceChildren(mochila(meu, meuId, desenharBolsa));
 
+let vaga = 0; // espaço que está na tela
+const RACAS = { elfo: "Elfo" };
+const SEXOS = { homem: "Homem", mulher: "Mulher" };
+// personagens antigos, sem essa escolha, aparecem como elfo homem
+const retrato = (raca, sexo) => {
+  const img = el("img", "");
+  img.className = "retrato";
+  img.src = `assets/${raca || "elfo"}-${sexo || "homem"}.webp`;
+  img.alt = `${RACAS[raca || "elfo"]}, ${SEXOS[sexo || "homem"]}`;
+  return img;
+};
+
 async function telaPersonagens() {
   const todos = await meus();
-  $("lista").replaceChildren(...VAGAS.map((id, n) => {
-    const card = el("div", ""), p = todos[id];
-    card.className = "card";
-    if (p) {
-      const apagar = el("button", "Apagar personagem", async () => {
-        if (apagar.dataset.ok !== "1") { apagar.dataset.ok = "1"; apagar.textContent = "Toque de novo para apagar"; return; }
-        await deleteDoc(refPers(id)); await telaPersonagens();
-      });
-      card.append(el("h2", p.nome), el("div", `PV ${p.pv}/${PV_MAX}`), mochila(p, id, () => executar(telaPersonagens)), apagar);
-    } else {
-      const nome = el("input", "");
-      nome.placeholder = "Nome do personagem " + (n + 1);
-      nome.maxLength = 30;
-      card.append(nome, el("button", "Criar personagem", async () => {
-        if (!nome.value.trim()) throw new Error("Escreva um nome.");
-        await setDoc(refPers(id), { nome: nome.value.trim(), pv: PV_MAX, itens: ["tocha", "adaga"] });
-        await telaPersonagens();
-      }));
-    }
-    return card;
-  }));
+  const id = VAGAS[vaga], p = todos[id];
+  const card = el("div", "");
+  card.className = "card";
+  if (p) {
+    const apagar = el("button", "Apagar personagem", async () => {
+      if (apagar.dataset.ok !== "1") { apagar.dataset.ok = "1"; apagar.textContent = "Toque de novo para apagar"; return; }
+      await deleteDoc(refPers(id)); await telaPersonagens();
+    });
+    card.append(el("h2", p.nome), retrato(p.raca, p.sexo), el("div", `PV ${p.pv}/${PV_MAX}`), mochila(p, id, () => executar(telaPersonagens)), apagar);
+  } else {
+    const mais = el("button", "+", () => formulario(card, id));
+    mais.className = "mais";
+    mais.setAttribute("aria-label", "Adicionar personagem");
+    card.append(mais);
+  }
+  const seta = (texto, passo, nome) => {
+    const b = el("button", texto, async () => { vaga = (vaga + passo + VAGAS.length) % VAGAS.length; await telaPersonagens(); });
+    b.className = "seta-vaga";
+    b.setAttribute("aria-label", nome);
+    return b;
+  };
+  const barra = el("div", "");
+  barra.className = "vagas";
+  barra.append(seta("◀", -1, "Anterior"), el("b", `Espaço ${vaga + 1} de ${VAGAS.length}`), seta("▶", 1, "Próximo"));
+  $("lista").replaceChildren(barra, card);
   mostrar("pers");
+}
+
+function formulario(card, id) {
+  const lista = opcoes => {
+    const s = el("select", "");
+    s.append(...Object.entries(opcoes).map(([valor, texto]) => new Option(texto, valor)));
+    return s;
+  };
+  const sexo = lista(SEXOS), raca = lista(RACAS), nome = el("input", "");
+  nome.placeholder = "Nome do personagem";
+  nome.maxLength = 30;
+  nome.autocomplete = "off";
+  const previa = retrato("elfo", "homem");
+  sexo.onchange = raca.onchange = () => previa.src = `assets/${raca.value}-${sexo.value}.webp`;
+  sexo.setAttribute("aria-label", "Homem ou mulher");
+  raca.setAttribute("aria-label", "Raça");
+  card.replaceChildren(previa, sexo, raca, nome, el("button", "Criar personagem", async () => {
+    if (!nome.value.trim()) throw new Error("Escreva um nome.");
+    await setDoc(refPers(id), { nome: nome.value.trim(), sexo: sexo.value, raca: raca.value, pv: PV_MAX, itens: ["tocha", "adaga"] });
+    await telaPersonagens();
+  }));
 }
 $("bPers").onclick = tentar(telaPersonagens);
 
@@ -522,6 +569,10 @@ async function escolherSala(novo) {
 $("bCriar").onclick = tentar(() => escolherSala(true));
 $("bEntrar").onclick = tentar(() => escolherSala(false));
 
+// Tela cheia esconde as barras do navegador (só funciona a partir de um toque)
+for (const id of ["ir", "enviar"]) $(id).addEventListener("click", () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {});
+});
 $("ir").onclick = tentar(async () => {
   const codigo = modo ? Math.random().toString(36).slice(2, 8) : $("codigo").value.trim().toLowerCase().replaceAll("/", "");
   if (!codigo) throw new Error("Digite o código da sala.");
@@ -787,7 +838,8 @@ async function jogar() {
       const luta_ = rodada.opcao.luta;
       if (!missao && !luta_) await usarItem(rodada.opcao.texto); // na batalha, cada um já gastou o seu
       const golpe = luta_ ? ` [GOLPE: ${calcularGolpe(dado, rodada.opcao.ataques)}]` : "";
-      await addDoc(msgs, { quem: meu.nome, texto: missao ? rodada.opcao.texto : `${rodada.opcao.texto} [🎲 ${dado}/20]${viagem ? " (viagem)" : golpe}`, t: serverTimestamp() });
+      await addDoc(msgs, { quem: meu.nome, texto: missao ? rodada.opcao.texto : `${rodada.opcao.texto} [🎲 ${dado}/20]${viagem ? " (viagem)" : golpe}`, t: serverTimestamp(),
+        ...(luta_ ? {} : { retrato: `${meu.raca || "elfo"}-${meu.sexo || "homem"}` }) });
     }
     lerLuta((await getDocs(query(msgs, orderBy("t")))).docs.map(d => d.data()));
     const historico = (await getDocs(ultimas)).docs.map(d => d.data().quem + ": " + d.data().texto).join("\n");
@@ -1043,7 +1095,7 @@ const TABERNEIRO = "assets/taberneiro.webp";
 // "**O Cartógrafo**" e "Cartografo" são o mesmo personagem
 const chaveNPC = nome => nome.toLowerCase().normalize("NFD").replace(/\p{M}|[*_"]/gu, "").trim().replace(/^(o|a) /, "");
 // carrega as imagens antes da primeira fala
-for (const src of [TABERNEIRO, ...Object.values(NPCS)]) new Image().src = src;
+for (const src of [TABERNEIRO, "assets/elfo-homem.webp", "assets/elfo-mulher.webp", ...Object.values(NPCS)]) new Image().src = src;
 function desenharFala() {
   const caixa = document.getElementById("log"), npc = document.getElementById("npc");
   clearInterval(digitando); digitando = null; npc.classList.remove("falando");
@@ -1061,9 +1113,9 @@ function desenharFala() {
       mais.textContent = "toque para continuar ▼"; p.append(mais);
     }
   };
-  // Só aparece quem está falando. Narrador e jogadores ficam sem personagem.
+  // Só aparece quem está falando. O narrador fica sem personagem.
   const quem = chaveNPC(f.nome);
-  const sprite = f.npc && (quem === "taberneiro" ? TABERNEIRO : NPCS[quem]);
+  const sprite = f.retrato ? `assets/${f.retrato}.webp` : f.npc && (quem === "taberneiro" ? TABERNEIRO : NPCS[quem]);
   npc.hidden = !sprite;
   if (sprite) {
     npc.alt = f.nome;
@@ -1084,9 +1136,9 @@ function desenharFala() {
   }, 35);
 }
 function mostrarConversa(mensagens) {
-  const separar = ({ quem, texto }) => texto.replace(MARCA, "").replace(GOLPE, (_, v) => `\n💥 Golpe: ${v} de dano.\n`).replace(INICIO, (_, n) => `\n⚔️ Começa a batalha contra ${n}!\n`).replace(FIM, "\n🏳️ A batalha acabou.\n").replace(CONCLUIDA, (_, m) => `\n✅ Missão concluída: ${m}.\n`).replace(DERROTADO, "\n👑 O chefão do reino foi derrotado!\n").replace(BOATO, (_, s, n, fato) => `\n📜 Boato ${s === "+" ? "bom" : "ruim"}: ${n} ${fato}.\n`).replace(DANO, (_, n, v) => `\n⚔️ ${n} perde ${Math.min(12, v)} PV.\n`).replace(ITEM, (_, n, item) => `\n🎁 ${n} recebe: ${item}.\n`).replace(OURO, (_, n, v) => `\n🪙 ${n} ganha ${Math.min(50, v)} de ouro.\n`).split("\n").filter(l => l.trim()).map(linha => {
+  const separar = ({ quem, texto, retrato }) => texto.replace(MARCA, "").replace(GOLPE, (_, v) => `\n💥 Golpe: ${v} de dano.\n`).replace(INICIO, (_, n) => `\n⚔️ Começa a batalha contra ${n}!\n`).replace(FIM, "\n🏳️ A batalha acabou.\n").replace(CONCLUIDA, (_, m) => `\n✅ Missão concluída: ${m}.\n`).replace(DERROTADO, "\n👑 O chefão do reino foi derrotado!\n").replace(BOATO, (_, s, n, fato) => `\n📜 Boato ${s === "+" ? "bom" : "ruim"}: ${n} ${fato}.\n`).replace(DANO, (_, n, v) => `\n⚔️ ${n} perde ${Math.min(12, v)} PV.\n`).replace(ITEM, (_, n, item) => `\n🎁 ${n} recebe: ${item}.\n`).replace(OURO, (_, n, v) => `\n🪙 ${n} ganha ${Math.min(50, v)} de ouro.\n`).split("\n").filter(l => l.trim()).map(linha => {
     const fala = quem === "Narrador" && linha.match(/^([^:]{2,25}):\s*(.+)/);
-    return { nome: fala ? fala[1].replace(/[*_]/g, "").trim() : quem, texto: fala ? fala[2].replace(/^\*+\s*/, "") : linha, npc: !!fala };
+    return { nome: fala ? fala[1].replace(/[*_]/g, "").trim() : quem, texto: fala ? fala[2].replace(/^\*+\s*/, "") : linha, npc: !!fala, retrato: /^elfo-(homem|mulher)$/.test(retrato) ? retrato : "" };
   });
   const hist = document.getElementById("hist");
   hist.replaceChildren(...mensagens.flatMap(separar).map(paragrafo));
@@ -1096,7 +1148,15 @@ function mostrarConversa(mensagens) {
   const marcas = mensagens.filter(m => m.quem === "Narrador").flatMap(m => [...m.texto.matchAll(MARCA)]);
   mudarCena(marcas.at(-1)?.[1].trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, ""));
   const nova = ultima ? mensagens.length + ultima.quem + ultima.texto : "";
-  if (nova !== chave) { chave = nova; falas = ultima ? separar(ultima) : []; atual = 0; desenharFala(); }
+  if (nova === chave) return;
+  chave = nova;
+  // na caixa de fala, a ação do jogador aparece sem os números do dado
+  const novas = ultima ? separar(ultima).map(f => f.retrato ? { ...f, texto: f.texto.replace(/\s*\[🎲[^\]]*\]( \(viagem\))?/, "") } : f) : [];
+  // se o narrador responder enquanto o jogador ainda "fala", a resposta entra na fila
+  if (ultima?.quem === "Narrador" && falas.length === 1 && falas[0].retrato && mensagens.at(-2)?.retrato) {
+    falas = [...falas, ...novas];
+    if (!digitando) completar();
+  } else { falas = novas; atual = 0; desenharFala(); }
 }
 document.getElementById("log").onclick = () => {
   if (digitando) completar();
