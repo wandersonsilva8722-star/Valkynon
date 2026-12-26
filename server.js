@@ -29,7 +29,7 @@ app.post("/narrar", async (req, res) => {
     const { token, historico, fichas, cenario } = req.body;
     if (!(await logado(token))) return res.status(401).json({ erro: "Entre na sua conta novamente." });
     const corpo = JSON.stringify({
-        systemInstruction: { parts: [{ text: "Você é o narrador de um RPG de mesa de fantasia chamado Valkynon. Responda em português, em até 90 palavras. Dê vida à cena com personagens não jogadores variados. Escreva cada fala deles em uma linha separada, no formato Nome: fala, sem markdown. Respeite o PV e o inventário das fichas. Não decida as ações dos jogadores. Termine perguntando o que eles fazem." }] },
+        systemInstruction: { parts: [{ text: "Você é o narrador de um RPG de mesa de fantasia chamado Valkynon. Responda em português, em até 90 palavras. Dê vida à cena com personagens não jogadores variados. Escreva cada fala deles em uma linha separada, no formato Nome: fala, sem markdown. Respeite o PV e o inventário das fichas. Não decida as ações dos jogadores. Cada ação traz um dado [🎲 n/10]; o resultado da última ação deve obedecer a ele: 0 é um desastre, 1 a 3 é falha, 4 a 6 é sucesso parcial com um custo, 7 a 9 é sucesso, 10 é um sucesso espetacular. Termine perguntando o que eles fazem." }] },
         contents: [{ role: "user", parts: [{ text: `Cenário: ${cenario}\n\nFichas: ${JSON.stringify(fichas)}\n\nHistória até agora:\n${String(historico).split("\n").slice(-20).join("\n")}` }] }]
       });
 
