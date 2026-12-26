@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valkynon</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:#fff;font:16px/1.55 Georgia,serif}
+main{max-width:600px;margin:auto;padding:16px}
+h1{margin:4px 0 14px;text-align:center;font-weight:400;font-size:34px;letter-spacing:8px;text-transform:uppercase;border-bottom:3px double #fff;padding-bottom:10px}
+input,button{font:inherit;width:100%;padding:13px;margin:5px 0;border:1px solid #777;border-radius:6px}
+input{background:#111;color:#fff}
+input:focus,button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+button{background:#fff;color:#000;border-color:#fff;font-weight:700;cursor:pointer}
+button:active{background:#bbb}
+button:disabled{opacity:.4}
+#tela,#salvar,#criar{background:#000;color:#fff}
+#log{height:65vh;overflow:auto;padding:12px;margin-bottom:6px;border:1px solid #fff;border-radius:8px;white-space:pre-wrap}
+#log p{margin:0 0 14px;padding:14px;font-size:18px;background:#fff;color:#000;border-radius:14px 14px 14px 2px}
+#log p.narrador{background:#111;color:#fff;border:3px double #fff;border-radius:6px}
+#log b{display:block;font-size:13px;letter-spacing:2px;text-transform:uppercase}
+#aviso{text-align:center}
+select{font:inherit;width:100%;padding:13px;margin:5px 0;background:#111;color:#fff;border:1px solid #777;border-radius:6px}
+.card{border:3px double #fff;border-radius:8px;padding:12px;margin:10px 0}
+.inv{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+.inv button{margin:0;padding:4px;aspect-ratio:1;background:#111;color:#fff;border-color:#555;font-size:12px;font-weight:400;overflow:hidden}
+.inv span{display:block;font-size:26px;filter:grayscale(1)}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Valkynon</h1>
+<button id="tela">Tela cheia</button>
+<section id="login">
+  <input id="email" type="email" placeholder="E-mail">
+  <input id="senha" type="password" placeholder="Senha (mínimo 6)">
+  <button id="entrar">Entrar</button>
+  <button id="criar">Criar conta</button>
+</section>
+<section id="menu" hidden>
+  <button id="bCriar">CRIAR SALA</button>
+  <button id="bEntrar">ENTRAR NA SALA</button>
+  <button id="bPers">PERSONAGENS</button>
+</section>
+<section id="sala" hidden>
+  <select id="quem" aria-label="Personagem"></select>
+  <select id="reino" aria-label="Reino"></select>
+  <input id="codigo" placeholder="Código da sala">
+  <button id="ir"></button>
+  <button class="voltar">Voltar</button>
+</section>
+<section id="pers" hidden>
+  <div id="lista"></div>
+  <button class="voltar">Voltar</button>
+</section>
+<section id="jogo" hidden>
+  <p id="cod"></p>
+  <div id="log"></div>
+  <input id="acao" placeholder="O que você faz?">
+  <button id="enviar">Enviar ação</button>
+  <label>PV <input id="pv" type="number" min="0" max="99"></label>
+  <div id="mochila"></div>
+  <button id="sair">Sair da sala</button>
+</section>
+<p id="aviso" role="status"></p>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, collection, doc, addDoc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot, query, orderBy, limitToLast, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const $ = id => document.getElementById(id);
+const app = initializeApp(await (await fetch("/config")).json());
+const auth = getAuth(app), db = getFirestore(app);
+// ===== ITENS: adicione novos aqui. Não mude o id de um item já usado =====
+const ITENS = {
+  tocha:  { nome: "Tocha",  icone: "🔥" },
+  adaga:  { nome: "Adaga",  icone: "🗡️" },
+  pocao:  { nome: "Poção",  icone: "🧪" },
+  corda:  { nome: "Corda",  icone: "🪢" }
+};
+const REINOS = {
+  iza: { nome: "Reino de Iza", clima: "florestas", taberna: "Taberna do Carvalho",
+    missoes: ["Resgatar um lenhador perdido na mata", "Descobrir por que a árvore antiga está morrendo", "Caçar o lobo que ataca a estrada"] },
+  jub: { nome: "Reino de Jub", clima: "gelo", taberna: "Taberna da Lareira",
+    missoes: ["Encontrar a caravana presa na nevasca", "Investigar os uivos no lago congelado", "Recuperar a chama sagrada da montanha"] },
+  bab: { nome: "Reino de Bab", clima: "deserto", taberna: "Taberna do Oásis",
+    missoes: ["Escoltar um mercador pelas dunas", "Descobrir por que o poço da vila secou", "Explorar as ruínas soterradas"] }
+};
+$("reino").append(...Object.entries(REINOS).map(([k, r]) => new Option(`${r.nome} (${r.clima})`, k)));
+let cenario = "";
+const ESPACOS = 12, VAGAS = ["p1", "p2", "p3"];
+let msgs, fichas, ficha, ultimas, meu, meuId, modo;
+
+$("tela").onclick = () => document.fullscreenElement
+  ? document.exitFullscreen()
+  : document.documentElement.requestFullscreen?.();
+
+const executar = async fn => {
+  $("aviso").textContent = "";
+  try { await fn(); } catch (e) { $("aviso").textContent = e.message; }
+};
+const tentar = fn => () => executar(fn);
+const mostrar = id => ["login", "menu", "sala", "pers", "jogo"].forEach(x => $(x).hidden = x !== id);
+const el = (tag, texto, clique) => {
+  const e = document.createElement(tag);
+  e.textContent = texto;
+  if (clique) e.onclick = tentar(clique);
+  return e;
+};
+const refPers = id => doc(db, "usuarios", auth.currentUser.uid, "personagens", id);
+const meus = async () => Object.fromEntries((await getDocs(collection(db, "usuarios", auth.currentUser.uid, "personagens"))).docs.map(d => [d.id, d.data()]));
+
+$("entrar").onclick = tentar(() => signInWithEmailAndPassword(auth, $("email").value, $("senha").value));
+$("criar").onclick = tentar(() => createUserWithEmailAndPassword(auth, $("email").value, $("senha").value));
+onAuthStateChanged(auth, u => mostrar(u ? "menu" : "login"));
+document.querySelectorAll(".voltar").forEach(b => b.onclick = () => mostrar("menu"));
+
+// Salva no personagem (permanente) e, se estiver em sala, na cópia da sala
+async function salvar() {
+  await setDoc(refPers(meuId), meu);
+  if (ficha) await setDoc(ficha, { nome: meu.nome, pv: meu.pv, inventario: meu.itens.map(i => ITENS[i]?.nome || i) });
+}
+
+function mochila(p, id, depois) {
+  const caixa = el("div", ""), grade = el("div", ""), escolha = el("select", "");
+  grade.className = "inv";
+  for (let i = 0; i < ESPACOS; i++) {
+    const item = ITENS[p.itens[i]];
+    const b = el("button", item ? item.nome : p.itens[i] || "", async () => {
+      if (!p.itens[i]) return;
+      if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Soltar?"; return; }
+      p.itens.splice(i, 1); meu = p; meuId = id; await salvar(); depois();
+    });
+    if (item) b.prepend(el("span", item.icone));
+    grade.append(b);
+  }
+  escolha.append(new Option("+ Pegar item", ""), ...Object.entries(ITENS).map(([k, v]) => new Option(v.nome, k)));
+  escolha.onchange = tentar(async () => {
+    if (p.itens.length >= ESPACOS) throw new Error("Inventário cheio.");
+    p.itens.push(escolha.value); meu = p; meuId = id; await salvar(); depois();
+  });
+  caixa.append(grade, escolha);
+  return caixa;
+}
+
+async function telaPersonagens() {
+  const todos = await meus();
+  $("lista").replaceChildren(...VAGAS.map((id, n) => {
+    const card = el("div", ""), p = todos[id];
+    card.className = "card";
+    if (p) {
+      const apagar = el("button", "Apagar personagem", async () => {
+        if (apagar.dataset.ok !== "1") { apagar.dataset.ok = "1"; apagar.textContent = "Toque de novo para apagar"; return; }
+        await deleteDoc(refPers(id)); await telaPersonagens();
+      });
+      card.append(el("h2", p.nome), el("div", "PV " + p.pv), mochila(p, id, () => executar(telaPersonagens)), apagar);
+    } else {
+      const nome = el("input", "");
+      nome.placeholder = "Nome do personagem " + (n + 1);
+      nome.maxLength = 30;
+      card.append(nome, el("button", "Criar personagem", async () => {
+        if (!nome.value.trim()) throw new Error("Escreva um nome.");
+        await setDoc(refPers(id), { nome: nome.value.trim(), pv: 20, itens: ["tocha", "adaga"] });
+        await telaPersonagens();
+      }));
+    }
+    return card;
+  }));
+  mostrar("pers");
+}
+$("bPers").onclick = tentar(telaPersonagens);
+
+async function escolherSala(novo) {
+  const todos = await meus();
+  if (!Object.keys(todos).length) { await telaPersonagens(); throw new Error("Crie um personagem primeiro."); }
+  modo = novo;
+  $("quem").replaceChildren(...Object.entries(todos).map(([k, p]) => new Option(p.nome, k)));
+  $("codigo").hidden = novo;
+  $("reino").hidden = !novo;
+  $("ir").textContent = novo ? "Criar sala" : "Entrar";
+  mostrar("sala");
+}
+$("bCriar").onclick = tentar(() => escolherSala(true));
+$("bEntrar").onclick = tentar(() => escolherSala(false));
+
+$("ir").onclick = tentar(async () => {
+  const codigo = modo ? Math.random().toString(36).slice(2, 8) : $("codigo").value.trim().toLowerCase().replaceAll("/", "");
+  if (!codigo) throw new Error("Digite o código da sala.");
+  const info = doc(db, "mesas", codigo, "meta", "info");
+  if (modo) await setDoc(info, { dono: auth.currentUser.uid, reino: $("reino").value });
+  const sala = (await getDoc(info)).data();
+  if (!sala) throw new Error("Sala não encontrada.");
+  const r = REINOS[sala.reino];
+  cenario = r ? `${r.nome}, reino de ${r.clima}. A aventura começa na ${r.taberna}. Missões oferecidas pelo taberneiro: ${r.missoes.join("; ")}.` : "";
+  msgs = collection(db, "mesas", codigo, "msgs");
+  fichas = collection(db, "mesas", codigo, "fichas");
+  const na = await getDocs(fichas);
+  if (na.size >= 4 && !na.docs.some(d => d.id === auth.currentUser.uid)) throw new Error("Sala cheia (máximo de 4 jogadores).");
+  meuId = $("quem").value;
+  meu = (await getDoc(refPers(meuId))).data();
+  ficha = doc(fichas, auth.currentUser.uid);
+  await salvar();
+  if (modo) await addDoc(msgs, { quem: "Narrador", t: serverTimestamp(), texto:
+    `Vocês estão na ${r.taberna}, no ${r.nome}.\nTaberneiro: Aventureiros! Escolham uma missão:\n` +
+    r.missoes.map((m, i) => `${i + 1}. ${m}`).join("\n") });
+  const desenhar = () => $("mochila").replaceChildren(mochila(meu, meuId, desenhar));
+  desenhar();
+  $("pv").value = meu.pv;
+  $("cod").textContent = "Código da sala: " + codigo + " · " + meu.nome;
+  ultimas = query(msgs, orderBy("t"), limitToLast(30));
+  onSnapshot(ultimas, s => {
+    $("log").replaceChildren(...s.docs.flatMap(d => {
+      const { quem, texto } = d.data();
+      return texto.split("\n").filter(l => l.trim()).map(linha => {
+        const fala = quem === "Narrador" && linha.match(/^([^:]{2,25}):\s*(.+)/);
+        const p = document.createElement("p"), b = document.createElement("b");
+        b.textContent = fala ? fala[1] : quem;
+        if (quem === "Narrador") p.className = "narrador";
+        p.append(b, fala ? fala[2] : linha);
+        return p;
+      });
+    }));
+    $("log").scrollTop = $("log").scrollHeight;
+  }, e => $("aviso").textContent = e.message);
+  mostrar("jogo");
+});
+
+$("pv").onchange = tentar(async () => { meu.pv = Number($("pv").value); await salvar(); });
+$("sair").onclick = () => location.reload();
+
+$("enviar").onclick = tentar(async () => {
+  const texto = $("acao").value.trim();
+  if (!texto) return;
+  $("enviar").disabled = true;
+  try {
+    const nome = meu.nome;
+    await addDoc(msgs, { quem: nome, texto, t: serverTimestamp() });
+    $("acao").value = "";
+    const historico = (await getDocs(ultimas)).docs.map(d => d.data().quem + ": " + d.data().texto).join("\n");
+    const r = await fetch("/narrar", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: await auth.currentUser.getIdToken(),
+        historico,
+        cenario,
+        fichas: (await getDocs(fichas)).docs.map(d => d.data())
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.erro);
+    await addDoc(msgs, { quem: "Narrador", texto: d.texto, t: serverTimestamp() });
+  } finally { $("enviar").disabled = false; }
+});
+</script>
+</body>
+</html>
