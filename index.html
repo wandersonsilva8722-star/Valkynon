@@ -294,6 +294,12 @@ body.votando #rodada .folha,body.votando #rodada .folhas.quatro .folha{flex:0 0 
 body.votando #rodada .folha b{font-size:14px}
 body.votando #rodada.mesa>p{background:#000a;padding:4px 12px;border-radius:6px;color:#fbe9c0}
 </style>
+<style>
+/* teclado compacto com teclas maiores */
+html #teclado{padding:2px;border-width:5px}
+html #teclado div{gap:2px;margin-top:2px}
+html #teclado button{height:48px;font-size:23px;padding:0;border-width:1px;line-height:1;-webkit-user-select:none;user-select:none;touch-action:none}
+</style>
 </head>
 <body>
 <div id="carregando" style="position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#1a0e06;color:#fbe9c0;font:18px serif">
@@ -1408,7 +1414,7 @@ document.getElementById("bolsaHud").onclick = e => {
   teclado.id = "teclado"; teclado.hidden = true;
   campo.parentElement.after(teclado);
   campo.setAttribute("inputmode", "none"); // não abre o teclado do celular
-  let maiuscula = false, numeros = false;
+  let maiuscula = false, numeros = false, acentos = false, espera, segurou = false;
   const escrever = texto => {
     const ini = campo.selectionStart, fim = campo.selectionEnd;
     if (campo.value.length - (fim - ini) >= campo.maxLength) return;
@@ -1430,7 +1436,7 @@ document.getElementById("bolsaHud").onclick = e => {
   function desenhar() {
     const linhas = numeros
       ? ["1234567890", "-+/:()$%&@", ".,?!;\"'*=#", ["abc", "espaço", "⌫", "OK"]]
-      : ["qwertyuiop", "asdfghjklç", "áâãéêíóôõú", ["⇧", ..."zxcvbnm", "⌫"], ["123", ",", "espaço", ".", "?", "OK"]];
+      : [...(acentos ? ["áàâãéêíóôõúç"] : []), "qwertyuiop", "asdfghjkl", ["⇧", ..."zxcvbnm", "⌫"], ["123", ",", "espaço", ".", "?", "OK"]];
     teclado.replaceChildren(...linhas.map(linha => {
       const fileira = document.createElement("div");
       fileira.append(...[...linha].map(tecla => {
@@ -1440,10 +1446,19 @@ document.getElementById("bolsaHud").onclick = e => {
         if (tecla === "espaço") b.className = "espaco";
         else if (acoes[tecla]) b.className = "largo";
         b.onclick = () => {
+          if (tecla === "⇧" && segurou) return;
           if (acoes[tecla]) return acoes[tecla]();
           escrever(letra);
-          if (maiuscula) { maiuscula = false; desenhar(); }
+          if (maiuscula || acentos) { maiuscula = acentos = false; desenhar(); }
         };
+        if (tecla === "⇧") { // segurar a seta abre ou fecha os acentos
+          b.onpointerdown = () => {
+            segurou = false;
+            espera = setTimeout(() => { segurou = true; acentos = !acentos; desenhar(); }, 400);
+          };
+          b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(espera);
+          b.oncontextmenu = e => e.preventDefault();
+        }
         return b;
       }));
       return fileira;
@@ -1452,7 +1467,7 @@ document.getElementById("bolsaHud").onclick = e => {
   teclado.onpointerdown = e => e.preventDefault(); // mantém o cursor no campo
   const abrir = () => {
     if (campo.disabled || !teclado.hidden) return;
-    maiuscula = !campo.value; numeros = false; desenhar(); teclado.hidden = false;
+    maiuscula = !campo.value; numeros = acentos = false; desenhar(); teclado.hidden = false;
   };
   campo.addEventListener("focus", abrir);
   campo.addEventListener("click", abrir);
