@@ -302,7 +302,7 @@ html #teclado button{height:48px;font-size:23px;padding:0;border-width:1px;line-
 </style>
 <style>
 /* novo personagem maior e Voltar mais baixo */
-.livro .page:has(+ .pagd select) .retrato{height:37cqw}
+.livro .page:has(+ .pagd .seletor) .retrato{height:37cqw}
 #lista .livro .volta{top:81%}
 </style>
 </head>
@@ -651,11 +651,19 @@ const desenharBolsa = () => $("mochila").replaceChildren(mochila(meu, meuId, des
 let vaga = 0; // espaço que está na tela
 const RACAS = { elfo: "Elfo", humano: "Humano", esqueleto: "Esqueleto" };
 const SEXOS = { homem: "Homem", mulher: "Mulher" };
+const CABELOS = { loiro: "Loiro", castanho: "Castanho", preto: "Preto", branco: "Branco" };
+// nome da imagem em assets: a cor original de cada raça não tem sufixo
+const aparencia = (raca = "elfo", sexo = "homem", cor) => {
+  const original = { elfo: "loiro", humano: "branco" }[raca];
+  return `${raca}-${sexo}` + (original && cor && cor !== original ? `-${cor}` : "");
+};
 // personagens antigos, sem essa escolha, aparecem como elfo homem
-const retrato = (raca, sexo) => {
+const ROUPAS = { nenhuma: "Sem roupa", r1: "Roupa 1", r2: "Roupa 2", a1: "Armadura 1", a2: "Armadura 2" };
+const comRoupa = (base, roupa) => ROUPAS[roupa] && roupa !== "nenhuma" ? `${base}+${roupa}` : base;
+const retrato = (raca, sexo, cabelo, roupa) => {
   const img = el("img", "");
   img.className = "retrato";
-  img.src = `assets/${raca || "elfo"}-${sexo || "homem"}.webp`;
+  vestir(img, comRoupa(aparencia(raca || undefined, sexo || undefined, cabelo), roupa));
   img.alt = `${RACAS[raca || "elfo"]}, ${SEXOS[sexo || "homem"]}`;
   return img;
 };
@@ -671,7 +679,7 @@ async function telaPersonagens() {
     const q = el("button", "", async () => { vaga = i; await telaPersonagens(); });
     q.className = "quadro q" + i + (i === vaga ? " sel" : "");
     q.setAttribute("aria-label", todos[v]?.nome || "Espaço vazio");
-    if (todos[v]) { const busto = el("span", ""); busto.className = "busto"; busto.append(retrato(todos[v].raca, todos[v].sexo)); q.append(busto); }
+    if (todos[v]) { const busto = el("span", ""); busto.className = "busto"; busto.append(retrato(todos[v].raca, todos[v].sexo, todos[v].cabelo, todos[v].roupa)); q.append(busto); }
     else q.textContent = "+";
     livro.append(q);
   });
@@ -687,7 +695,7 @@ async function telaPersonagens() {
       if (apagar.dataset.ok !== "1") { apagar.dataset.ok = "1"; apagar.textContent = "Confirmar?"; return; }
       await deleteDoc(refPers(id)); await telaPersonagens();
     });
-    esq.append(el("h2", p.nome), retrato(p.raca, p.sexo), el("div", `PV ${p.pv}/${PV_MAX}`), apagar);
+    esq.append(el("h2", p.nome), retrato(p.raca, p.sexo, p.cabelo, p.roupa), el("div", `PV ${p.pv}/${PV_MAX}`), apagar);
     if (aba === "inventario") dir.append(el("h3", "Inventário"), mochila(p, id, () => executar(telaPersonagens)));
     else if (aba === "habilidades") {
       const lista = p.habilidades || [];
@@ -709,23 +717,46 @@ async function telaPersonagens() {
 }
 
 function formulario(esq, card, id) {
-  const lista = opcoes => {
-    const s = el("select", "");
-    s.append(...Object.entries(opcoes).map(([valor, texto]) => new Option(texto, valor)));
+  // escolha com setas: < opção >
+  const lista = (opcoes, inicial) => {
+    const chaves = Object.keys(opcoes), s = el("div", ""), texto = el("span", "");
+    let i = chaves.indexOf(inicial);
+    const mudar = passo => {
+      i = (i + passo + chaves.length) % chaves.length;
+      s.value = chaves[i];
+      texto.textContent = opcoes[s.value];
+      s.onchange?.();
+    };
+    const seta = (sinal, passo, rotulo) => {
+      const b = el("button", sinal, () => mudar(passo));
+      b.type = "button";
+      b.setAttribute("aria-label", rotulo);
+      return b;
+    };
+    s.className = "seletor";
+    s.setAttribute("role", "group");
+    s.append(seta("<", -1, "Anterior"), texto, seta(">", 1, "Próximo"));
+    mudar(0);
     return s;
   };
-  const sexo = lista(SEXOS), raca = lista(RACAS), nome = el("input", "");
+  const sexo = lista(SEXOS, "homem"), raca = lista(RACAS, "elfo"), cabelo = lista(CABELOS, "loiro"), roupa = lista(ROUPAS, "r1"), nome = el("input", "");
   nome.placeholder = "Nome do personagem";
   nome.maxLength = 30;
   nome.autocomplete = "off";
   const previa = retrato("elfo", "homem");
-  sexo.onchange = raca.onchange = () => previa.src = `assets/${raca.value}-${sexo.value}.webp`;
+  sexo.onchange = raca.onchange = cabelo.onchange = roupa.onchange = () => {
+    cabelo.hidden = raca.value === "esqueleto"; // esqueleto não tem cabelo
+    vestir(previa, comRoupa(aparencia(raca.value, sexo.value, cabelo.value), roupa.value));
+  };
   sexo.setAttribute("aria-label", "Homem ou mulher");
   raca.setAttribute("aria-label", "Raça");
+  cabelo.setAttribute("aria-label", "Cor do cabelo");
+  roupa.setAttribute("aria-label", "Roupa");
+  roupa.onchange(); // já mostra a roupa escolhida
   esq.replaceChildren(el("h2", "Novo personagem"), previa);
-  card.replaceChildren(el("h3", "Características"), sexo, raca, nome, el("button", "Criar personagem", async () => {
+  card.replaceChildren(el("h3", "Características"), sexo, raca, cabelo, roupa, nome, el("button", "Criar personagem", async () => {
     if (!nome.value.trim()) throw new Error("Escreva um nome.");
-    await setDoc(refPers(id), { nome: nome.value.trim(), sexo: sexo.value, raca: raca.value, pv: PV_MAX, itens: ["tocha", "adaga"] });
+    await setDoc(refPers(id), { nome: nome.value.trim(), sexo: sexo.value, raca: raca.value, cabelo: cabelo.value, roupa: roupa.value, pv: PV_MAX, itens: ["tocha", "adaga"] });
     await telaPersonagens();
   }));
 }
@@ -1016,7 +1047,7 @@ async function jogar() {
       if (!missao && !luta_) await usarItem(rodada.opcao.texto); // na batalha, cada um já gastou o seu
       const golpe = luta_ ? ` [GOLPE: ${calcularGolpe(dado, rodada.opcao.ataques)}]` : "";
       await addDoc(msgs, { quem: meu.nome, texto: missao ? rodada.opcao.texto : `${rodada.opcao.texto} [🎲 ${dado}/20]${viagem ? " (viagem)" : golpe}`, t: serverTimestamp(),
-        ...(luta_ ? {} : { retrato: `${meu.raca || "elfo"}-${meu.sexo || "homem"}` }) });
+        ...(luta_ ? {} : { retrato: comRoupa(aparencia(meu.raca || undefined, meu.sexo || undefined, meu.cabelo), meu.roupa) }) });
     }
     lerLuta((await getDocs(query(msgs, orderBy("t")))).docs.map(d => d.data()));
     const historico = (await getDocs(ultimas)).docs.map(d => d.data().quem + ": " + d.data().texto).join("\n");
@@ -1339,15 +1370,15 @@ function desenharFala() {
   };
   // Só aparece quem está falando. O narrador fica sem personagem.
   const quem = chaveNPC(f.nome);
-  const sprite = f.retrato ? `assets/${f.retrato}.webp` : f.npc && (quem === "taberneiro" ? TABERNEIRO : NPCS[quem]);
+  const sprite = f.retrato || f.npc && (quem === "taberneiro" ? TABERNEIRO : NPCS[quem]);
   npc.hidden = !sprite;
   if (sprite) {
     npc.alt = f.nome;
     // esconde até carregar, para não mostrar o personagem anterior
-    if (npc.getAttribute("src") !== sprite) {
+    if (npc.dataset.visual !== sprite) {
       npc.style.visibility = "hidden";
       npc.onload = () => npc.style.visibility = "";
-      npc.src = sprite;
+      vestir(npc, sprite);
     }
     npc.classList.add("falando");
   }
@@ -1360,10 +1391,39 @@ function desenharFala() {
     if (i >= letras.length) completar();
   }, 35);
 }
+// Monta o personagem vestido: "humano-mulher-preto+r1" = corpo + roupa
+const visuais = {};
+function visual(nome) {
+  if (nome.startsWith("assets/")) return Promise.resolve(nome);
+  const [base, roupa] = nome.split("+");
+  if (!roupa) return Promise.resolve(`assets/${base}.webp`);
+  const carregar = src => new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = erro; i.src = src; });
+  return visuais[nome] ||= Promise.all([carregar(`assets/${base}.webp`), carregar(`assets/roupa-${base.split("-")[1]}-${roupa}.webp`)])
+    .then(([corpo, peca]) => {
+      const tela = document.createElement("canvas"), c = tela.getContext("2d");
+      tela.width = corpo.width; tela.height = corpo.height;
+      const parte = (x, y, x2, y2) => c.drawImage(corpo, x, y, x2 - x, y2 - y, x, y, x2 - x, y2 - y);
+      if (!roupa.startsWith("a")) {
+        // partes do corpo que a roupa deixa à mostra: mãos, decote e tornozelos
+        parte(28, 212, 84, 270); parte(166, 262, 207, 330); parte(84, 100, 142, 160); parte(60, 390, 165, 452);
+        // o vestido de mangas dobradas mostra os antebraços
+        if (base.includes("-mulher") && roupa === "r1") { parte(26, 185, 80, 270); parte(166, 215, 207, 330); }
+      }
+      c.drawImage(peca, 0, 0);
+      parte(0, 0, corpo.width, 106); // cabeça por cima da gola
+      return tela.toDataURL();
+    })
+    .catch(() => { delete visuais[nome]; return `assets/${base}.webp`; });
+}
+// Põe a imagem certa, ignorando pedidos antigos que terminem depois
+function vestir(img, nome) {
+  img.dataset.visual = nome;
+  visual(nome).then(url => { if (img.dataset.visual === nome) img.src = url; });
+}
 function mostrarConversa(mensagens) {
   const separar = ({ quem, texto, retrato }) => texto.replace(FEITO, "").replace(MARCA, "").replace(GOLPE, (_, v) => `\n💥 Golpe: ${v} de dano.\n`).replace(INICIO, (_, n) => `\n⚔️ Começa a batalha contra ${n}!\n`).replace(FIM, "\n🏳️ A batalha acabou.\n").replace(CONCLUIDA, (_, m) => `\n✅ Missão concluída: ${m}.\n`).replace(DERROTADO, "\n👑 O chefão do reino foi derrotado!\n").replace(BOATO, (_, s, n, fato) => `\n📜 Boato ${s === "+" ? "bom" : "ruim"}: ${n} ${fato}.\n`).replace(DANO, (_, n, v) => `\n⚔️ ${n} perde ${Math.min(12, v)} PV.\n`).replace(ITEM, (_, n, item) => `\n🎁 ${n} recebe: ${item}.\n`).replace(OURO, (_, n, v) => `\n🪙 ${n} ganha ${Math.min(50, v)} de ouro.\n`).split("\n").filter(l => l.trim()).map(linha => {
     const fala = quem === "Narrador" && linha.match(/^([^:]{2,25}):\s*(.+)/);
-    return { nome: fala ? fala[1].replace(/[*_]/g, "").trim() : quem, texto: fala ? fala[2].replace(/^\*+\s*/, "") : linha, npc: !!fala, retrato: /^(elfo|humano|esqueleto)-(homem|mulher)$/.test(retrato) ? retrato : "" };
+    return { nome: fala ? fala[1].replace(/[*_]/g, "").trim() : quem, texto: fala ? fala[2].replace(/^\*+\s*/, "") : linha, npc: !!fala, retrato: /^(elfo|humano|esqueleto)-(homem|mulher)(-(loiro|castanho|preto|branco))?(\+(r1|r2|a1|a2))?$/.test(retrato) ? retrato : "" };
   });
   const hist = document.getElementById("hist");
   hist.replaceChildren(...mensagens.flatMap(separar).map(paragrafo));
@@ -1411,6 +1471,12 @@ document.getElementById("bolsaHud").onclick = e => {
 #teclado button{flex:1;min-width:0;height:38px;margin:0;padding:0;font-size:18px;border-width:2px;border-radius:5px}
 #teclado .largo{flex:1.7}
 #teclado .espaco{flex:4}
+/* criação de personagem: < opção > */
+#lista .seletor[hidden]{display:none}
+#lista .seletor{display:flex;align-items:center;justify-content:space-between;gap:.6cqw;margin:.8cqw 0}
+#lista .seletor span{flex:1;text-align:center;font-size:2.3cqw;color:#5a2a12;text-shadow:none}
+#lista .seletor button{flex:0 0 auto;width:4.6cqw;height:4.6cqw;min-height:0;margin:0;padding:0;font-size:2.6cqw;line-height:1;background:#8a552a;color:#fbe9c0;border:2px solid #4a2c12;border-image:none;border-radius:4px}
+#lista .seletor button:active{filter:brightness(.8)}
 </style>
 <script>
 (() => {
