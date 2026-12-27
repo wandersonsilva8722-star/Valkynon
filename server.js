@@ -1,5 +1,7 @@
 import express from "express";
 import path from "path";
+import { readFileSync } from "fs";
+import { gzipSync } from "zlib";
 
 const app = express();
 app.use(express.json({ limit: "50kb" }));
@@ -7,8 +9,14 @@ const { GEMINI_API_KEY, FIREBASE_API_KEY } = process.env;
 const MODEL = process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
 
 // Imagens e fonte do jogo
-app.use("/assets", express.static(path.resolve("assets"), { maxAge: "1h" }));
-app.get("/", (req, res) => res.sendFile(path.resolve("index.html")));
+app.use("/assets", express.static(path.resolve("assets"), { maxAge: "1d" }));
+// Página compactada uma única vez: abre bem mais rápido no celular
+const pagina = readFileSync("index.html"), compacta = gzipSync(pagina);
+app.get("/", (req, res) => {
+  res.set({ "Cache-Control": "no-cache", "Vary": "Accept-Encoding" }).type("html");
+  if (req.acceptsEncodings("gzip")) return res.set("Content-Encoding", "gzip").send(compacta);
+  res.send(pagina);
+});
 
 // ===== Encontros aleatórios: mude a chance (0.3 = 30%) ou a lista aqui =====
 const CHANCE_ENCONTRO = 0.3;
