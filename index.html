@@ -1392,25 +1392,57 @@ function desenharFala() {
   }, 35);
 }
 // Monta o personagem vestido: "humano-mulher-preto+r1" = corpo + roupa
+const MAO_E = [39,229,46,225,62,224,91,238,91,256,74,261,60,257,48,256,38,242];
+const MAO_D = [184,272,213,270,213,322,182,322];
+const BRACO_E = [6,196,34,190,52,224,91,238,91,256,74,261,60,257,42,248,14,218]; // manga dobrada
+const BRACO_D = [177,205,209,205,213,322,182,322,182,262];
+// quanto mover cada mão para encontrar o punho da manga: [esquerda x,y, direita x,y]
+const AJUSTE = { "mulher-r1": [-3,0,0,0], "mulher-r2": [-6,-9,-2,-22], "homem-r1": [-7,6,0,-6], "homem-r2": [-3,0,-5,-15] };
+// contorno da cabeça e do pescoço (o elfo inclui as mechas; a armadura tem gola mais alta)
+const CABECA = {
+  normal: [0,0,213,0,213,96,143,96,139,107,128,117,116,122,104,117,94,107,90,96,0,96],
+  elfo: [0,0,213,0,213,96,166,96,163,112,150,115,141,106,130,116,116,122,104,117,92,106,84,115,68,113,61,96,0,96],
+  armadura: [0,0,213,0,213,96,139,96,136,105,126,112,116,114,106,112,97,105,93,96,0,96],
+  elfoArmadura: [0,0,213,0,213,96,166,96,163,112,150,115,141,106,130,110,116,114,104,111,92,106,84,115,68,113,61,96,0,96]
+};
 const visuais = {};
 function visual(nome) {
   if (nome.startsWith("assets/")) return Promise.resolve(nome);
   const [base, roupa] = nome.split("+");
   if (!roupa) return Promise.resolve(`assets/${base}.webp`);
   const carregar = src => new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = erro; i.src = src; });
-  return visuais[nome] ||= Promise.all([carregar(`assets/${base}.webp`), carregar(`assets/roupa-${base.split("-")[1]}-${roupa}.webp`)])
+  const [raca, sexo] = base.split("-");
+  return visuais[nome] ||= Promise.all([carregar(`assets/${base}.webp`), carregar(`assets/roupa-${sexo}-${roupa}.webp`)])
     .then(([corpo, peca]) => {
-      const tela = document.createElement("canvas"), c = tela.getContext("2d");
-      tela.width = corpo.width; tela.height = corpo.height;
-      const parte = (x, y, x2, y2) => c.drawImage(corpo, x, y, x2 - x, y2 - y, x, y, x2 - x, y2 - y);
-      if (!roupa.startsWith("a")) {
-        // partes do corpo que a roupa deixa à mostra: mãos, decote e tornozelos
-        parte(28, 212, 84, 270); parte(166, 262, 207, 330); parte(84, 100, 142, 160); parte(60, 390, 165, 452);
-        // o vestido de mangas dobradas mostra os antebraços
-        if (base.includes("-mulher") && roupa === "r1") { parte(26, 185, 80, 270); parte(166, 215, 207, 330); }
+      const nova = () => Object.assign(document.createElement("canvas"), { width: corpo.width, height: corpo.height });
+      const tela = nova(), c = tela.getContext("2d");
+      const recorte = (img, pontos, dx = 0, dy = 0) => {
+        c.save(); c.translate(dx, dy); c.beginPath();
+        for (let i = 0; i < pontos.length; i += 2) c.lineTo(pontos[i], pontos[i + 1]);
+        c.closePath(); c.clip(); c.drawImage(img, 0, 0); c.restore();
+      };
+      const armadura = roupa.startsWith("a");
+      if (!armadura) { // decote e tornozelos ficam atrás da roupa
+        recorte(corpo, [84,100,142,100,142,160,84,160]);
+        recorte(corpo, [60,390,165,390,165,452,60,452]);
       }
       c.drawImage(peca, 0, 0);
-      parte(0, 0, corpo.width, 106); // cabeça por cima da gola
+      if (!armadura) { // mãos por cima da roupa
+        const mao = nova(), m = mao.getContext("2d");
+        m.drawImage(corpo, 0, 0);
+        if (raca !== "esqueleto") { // tira as sobras claras do short
+          const dados = m.getImageData(0, 0, mao.width, mao.height), d = dados.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const menor = Math.min(d[i], d[i+1], d[i+2]), maior = Math.max(d[i], d[i+1], d[i+2]);
+            if (menor > 185 && maior - menor < 60) d[i+3] = 0;
+          }
+          m.putImageData(dados, 0, 0);
+        }
+        const chave = `${sexo}-${roupa}`, [ex, ey, dx, dy] = AJUSTE[chave];
+        recorte(mao, chave === "mulher-r1" ? BRACO_E : MAO_E, ex, ey);
+        recorte(mao, chave === "mulher-r1" ? BRACO_D : MAO_D, dx, dy);
+      }
+      recorte(corpo, CABECA[raca === "elfo" ? (armadura ? "elfoArmadura" : "elfo") : (armadura ? "armadura" : "normal")]);
       return tela.toDataURL();
     })
     .catch(() => { delete visuais[nome]; return `assets/${base}.webp`; });
