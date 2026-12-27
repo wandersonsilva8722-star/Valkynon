@@ -1179,5 +1179,73 @@ document.getElementById("bolsaHud").onclick = e => {
 };
 
 </script>
+<style>
+#teclado{position:relative;z-index:6;width:100%;max-width:600px;margin:0 auto;padding:6px;background:#1c1008f2;border:3px solid #543018;border-radius:8px;flex-shrink:0;user-select:none}
+#teclado div{display:flex;gap:3px;margin-top:3px}
+#teclado button{flex:1;min-width:0;height:38px;margin:0;padding:0;font-size:18px;border-width:2px;border-radius:5px}
+#teclado .largo{flex:1.7}
+#teclado .espaco{flex:4}
+</style>
+<script>
+(() => {
+  const campo = document.getElementById("acao");
+  const teclado = document.createElement("div");
+  teclado.id = "teclado"; teclado.hidden = true;
+  campo.parentElement.after(teclado);
+  campo.setAttribute("inputmode", "none"); // não abre o teclado do celular
+  let maiuscula = false, numeros = false;
+  const escrever = texto => {
+    const ini = campo.selectionStart, fim = campo.selectionEnd;
+    if (campo.value.length - (fim - ini) >= campo.maxLength) return;
+    campo.setRangeText(texto, ini, fim, "end");
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const acoes = {
+    "⇧": () => { maiuscula = !maiuscula; desenhar(); },
+    "123": () => { numeros = true; desenhar(); },
+    "abc": () => { numeros = false; desenhar(); },
+    "⌫": () => {
+      const fim = campo.selectionEnd, ini = campo.selectionStart === fim ? Math.max(0, fim - 1) : campo.selectionStart;
+      campo.setRangeText("", ini, fim, "end");
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+    "espaço": () => escrever(" "),
+    "OK": () => { teclado.hidden = true; campo.blur(); }
+  };
+  function desenhar() {
+    const linhas = numeros
+      ? ["1234567890", "-+/:()$%&@", ".,?!;\"'*=#", ["abc", "espaço", "⌫", "OK"]]
+      : ["qwertyuiop", "asdfghjklç", "áâãéêíóôõú", ["⇧", ..."zxcvbnm", "⌫"], ["123", ",", "espaço", ".", "?", "OK"]];
+    teclado.replaceChildren(...linhas.map(linha => {
+      const fileira = document.createElement("div");
+      fileira.append(...[...linha].map(tecla => {
+        const b = document.createElement("button"), letra = maiuscula ? tecla.toUpperCase() : tecla;
+        b.type = "button";
+        b.textContent = acoes[tecla] ? tecla : letra;
+        if (tecla === "espaço") b.className = "espaco";
+        else if (acoes[tecla]) b.className = "largo";
+        b.onclick = () => {
+          if (acoes[tecla]) return acoes[tecla]();
+          escrever(letra);
+          if (maiuscula) { maiuscula = false; desenhar(); }
+        };
+        return b;
+      }));
+      return fileira;
+    }));
+  }
+  teclado.onpointerdown = e => e.preventDefault(); // mantém o cursor no campo
+  const abrir = () => {
+    if (campo.disabled || !teclado.hidden) return;
+    maiuscula = !campo.value; numeros = false; desenhar(); teclado.hidden = false;
+  };
+  campo.addEventListener("focus", abrir);
+  campo.addEventListener("click", abrir);
+  document.addEventListener("pointerdown", e => {
+    if (!campo.parentElement.contains(e.target) && !teclado.contains(e.target)) teclado.hidden = true;
+  });
+  document.getElementById("enviar").addEventListener("click", () => teclado.hidden = true);
+})();
+</script>
 </body>
 </html>
