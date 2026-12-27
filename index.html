@@ -109,7 +109,7 @@ body:not(.emjogo) #aviso:empty{display:none}
 #dado div{width:150px;height:150px;border:0;outline:0;border-radius:0;background:url(assets/dado.webp) center/100% 100% no-repeat;color:#fbe9c0;text-shadow:0 3px 0 #2b1a0e,0 0 6px #2b1a0e}
 /* vida e morte */
 button#vida{position:absolute;top:48px;left:8px;width:auto;min-height:32px;margin:0;padding:0;background:none;border:0;border-radius:0;box-shadow:none;color:#fbe9c0;text-shadow:0 2px 0 #2b1a0e,0 0 4px #2b1a0e}
-body.emjogo #aviso{top:88px}
+body.emjogo #aviso{top:128px}
 #morte{position:fixed;inset:0;z-index:6;overflow:auto;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;padding:24px;background:#140a04f2;text-align:center}
 #morte button{max-width:320px}
 /* cenários com escala suave; personagens e molduras continuam em pixel art */
@@ -164,6 +164,11 @@ button#lojaModo{left:72.01%;top:86.34%;width:17.11%;height:5.93%}
 #pvTexto[hidden]{display:none}
 button#bolsa{position:absolute;top:48px;right:8px;width:32px;height:32px;min-height:0;padding:0;margin:0;border:0;border-radius:0;box-shadow:none;background:url(assets/icone-bolsa.webp) center/contain no-repeat;image-rendering:pixelated}
 button#bolsa:active{filter:brightness(.8)}
+button#armadura,button#habilidades{position:absolute;top:88px;width:32px;height:32px;min-height:0;padding:0;margin:0;border:0;border-radius:0;box-shadow:none;image-rendering:pixelated}
+button#armadura{right:8px;background:url(assets/icone-armadura.webp) center/contain no-repeat}
+button#habilidades{left:8px;background:url(assets/icone-habilidades.webp) center/contain no-repeat}
+#extraHud{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:12px;padding:16px;background:#000d;color:#fbe9c0;text-align:center;overflow:auto}
+#extraHud[hidden]{display:none}
 #bolsaHud{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;background:#000b;overflow:auto}
 #bolsaHud[hidden]{display:none}
 #mochila{width:min(100%,340px,60vh)}
@@ -180,8 +185,8 @@ button#bolsa:active{filter:brightness(.8)}
 #mochila .inv button:nth-child(9){left:64.70%;top:68.81%}
 #fecharBolsa{width:auto;min-width:160px}
 /* demais botões com a mesma madeira dos menus */
-#fecharBolsa,#fecharLoja,#fecharQuadro,.opcoes-item button,#rodada button:not(.folha),#morte button,#lista .card>button,#painel button{min-height:44px;padding:0 6px;color:#fff1cc;background:none;border:solid transparent;border-width:14px;border-image:url(assets/botao-madeira.webp) 44 fill / 14px stretch;border-radius:0;box-shadow:none;image-rendering:pixelated}
-#fecharBolsa:active,#fecharLoja:active,#fecharQuadro:active,.opcoes-item button:active,#rodada button:not(.folha):active,#morte button:active,#lista .card>button:active,#painel button:active{background:none;filter:brightness(.8)}
+#fecharExtra,#fecharBolsa,#fecharLoja,#fecharQuadro,.opcoes-item button,#rodada button:not(.folha),#morte button,#lista .card>button,#painel button{min-height:44px;padding:0 6px;color:#fff1cc;background:none;border:solid transparent;border-width:14px;border-image:url(assets/botao-madeira.webp) 44 fill / 14px stretch;border-radius:0;box-shadow:none;image-rendering:pixelated}
+#fecharExtra:active,#fecharBolsa:active,#fecharLoja:active,#fecharQuadro:active,.opcoes-item button:active,#rodada button:not(.folha):active,#morte button:active,#lista .card>button:active,#painel button:active{background:none;filter:brightness(.8)}
 /* logo flutuando nas telas iniciais */
 h1 img{animation:flutua 4s ease-in-out infinite}
 @keyframes flutua{50%{transform:translateY(-8px)}}
@@ -367,6 +372,9 @@ html #teclado button{height:48px;font-size:23px;padding:0;border-width:1px;line-
   <button id="cheia" aria-label="Tela cheia"></button>
   <button type="button" id="vida" aria-expanded="false" onclick="const t = this.lastElementChild; t.hidden = !t.hidden; this.setAttribute('aria-expanded', !t.hidden)" hidden><img src="assets/coracao.webp" alt="Vida"><span id="pvTexto" hidden></span></button>
   <button id="bolsa" aria-label="Bolsa"></button>
+  <button id="armadura" aria-label="Roupa e armadura"></button>
+  <button id="habilidades" aria-label="Habilidades"></button>
+  <div id="extraHud" hidden><div id="extra"></div><button id="fecharExtra">Fechar</button></div>
   <div id="loja" hidden><div class="balcao"><div id="vitrine"></div><div id="detalhe"></div><button id="lojaAcao"></button><button id="lojaModo"></button></div><button id="fecharLoja">Fechar</button></div>
   <div id="quadro" hidden><div class="placa"><div id="papeis"></div></div><button id="fecharQuadro">Fechar</button></div>
   <div id="bolsaHud" hidden><div id="mochila"></div><button id="fecharBolsa">Fechar</button></div>
@@ -394,6 +402,10 @@ const app = initializeApp(await (await fetch("/config")).json());
 const auth = getAuth(app), db = getFirestore(app);
 // ===== ITENS: adicione novos aqui. Não mude o id de um item já usado =====
 const ITENS = {
+  r1: { nome: "Roupa 1", icone: "👕", veste: true },
+  r2: { nome: "Roupa 2", icone: "👕", veste: true, fixo: true },
+  a1: { nome: "Armadura 1", icone: "🛡️", veste: true, raro: true },
+  a2: { nome: "Armadura 2", icone: "🛡️", veste: true, raro: true },
   tocha:    { nome: "Tocha",    icone: "🔥" },
   adaga:    { nome: "Adaga",    icone: "🗡️" },
   pocao:    { nome: "Poção",    icone: "🧪", gasta: true, cura: 8 },
@@ -608,7 +620,7 @@ function meus() {
   if (persDe !== uid) {
     persParar?.(); persDe = uid;
     persPronto = new Promise((ok, erro) => persParar = onSnapshot(collection(db, "usuarios", uid, "personagens"),
-      s => { persCache = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); ok(); },
+      s => { persCache = Object.fromEntries(s.docs.map(d => { const p = d.data(); if (!p.vestido) { p.roupa = "r2"; p.vestido = true; } return [d.id, p]; })); ok(); },
       e => { persDe = null; erro(e); }));
   }
   return persPronto.then(() => ({ ...persCache }));
@@ -637,7 +649,13 @@ function mochila(p, id, depois) {
       if (!tem) return;
       const botoes = [];
       // "Usar" só aparece na bolsa durante a aventura
-      if (!$("jogo").hidden) botoes.push(el("button", "Usar", () => {
+      if (ITENS[tem]?.veste) botoes.push(el("button", "Vestir", async () => {
+        const antes = p.roupa;
+        p.roupa = tem;
+        if (ITENS[antes]) p.itens[i] = antes; else p.itens.splice(i, 1);
+        meu = p; meuId = id; await salvar(); depois();
+      }));
+      else if (!$("jogo").hidden) botoes.push(el("button", "Usar", () => {
         if (estado?.fase !== "propor") throw new Error("Espere a hora de propor uma ação para usar o item.");
         $("acao").value = `Uso ${rotulo(tem)} `;
         $("bolsaHud").hidden = true;
@@ -759,24 +777,23 @@ function formulario(esq, card, id) {
     mudar(0);
     return s;
   };
-  const sexo = lista(SEXOS, "homem"), raca = lista(RACAS, "elfo"), cabelo = lista(CABELOS, "loiro"), roupa = lista(ROUPAS, "r1"), nome = el("input", "");
+  const sexo = lista(SEXOS, "homem"), raca = lista(RACAS, "elfo"), cabelo = lista(CABELOS, "loiro"), nome = el("input", "");
   nome.placeholder = "Nome do personagem";
   nome.maxLength = 30;
   nome.autocomplete = "off";
   const previa = retrato("elfo", "homem");
-  sexo.onchange = raca.onchange = cabelo.onchange = roupa.onchange = () => {
+  sexo.onchange = raca.onchange = cabelo.onchange = () => {
     cabelo.hidden = raca.value === "esqueleto"; // esqueleto não tem cabelo
-    vestir(previa, comRoupa(aparencia(raca.value, sexo.value, cabelo.value), roupa.value));
+    vestir(previa, comRoupa(aparencia(raca.value, sexo.value, cabelo.value), "r2"));
   };
   sexo.setAttribute("aria-label", "Homem ou mulher");
   raca.setAttribute("aria-label", "Raça");
   cabelo.setAttribute("aria-label", "Cor do cabelo");
-  roupa.setAttribute("aria-label", "Roupa");
-  roupa.onchange(); // já mostra a roupa escolhida
+  sexo.onchange(); // já mostra a roupa escolhida
   esq.replaceChildren(el("h2", "Novo personagem"), previa);
-  card.replaceChildren(el("h3", "Características"), sexo, raca, cabelo, roupa, nome, el("button", "Criar personagem", async () => {
+  card.replaceChildren(el("h3", "Características"), sexo, raca, cabelo, nome, el("button", "Criar personagem", async () => {
     if (!nome.value.trim()) throw new Error("Escreva um nome.");
-    gravarPers(id, { nome: nome.value.trim(), sexo: sexo.value, raca: raca.value, cabelo: cabelo.value, roupa: roupa.value, pv: PV_MAX, itens: ["tocha", "adaga"] });
+    gravarPers(id, { nome: nome.value.trim(), sexo: sexo.value, raca: raca.value, cabelo: cabelo.value, roupa: "r2", vestido: true, pv: PV_MAX, itens: ["tocha", "adaga"] });
     await telaPersonagens();
   }));
 }
@@ -1145,7 +1162,7 @@ function atualizarQuadro() {
 $("fecharQuadro").onclick = () => $("quadro").hidden = true;
 
 // Loja da taberna: só itens comuns. Vender paga metade do preço
-const PRECOS = { tocha: 3, adaga: 8, pocao: 10, corda: 4, erva: 5, pao: 3, queijo: 3, lanterna: 6, arco: 14, escudo: 14, mapa: 7, lupa: 6 };
+const PRECOS = { r1: 12, tocha: 3, adaga: 8, pocao: 10, corda: 4, erva: 5, pao: 3, queijo: 3, lanterna: 6, arco: 14, escudo: 14, mapa: 7 };
 const POSICOES = ["left:9.33%;top:19.72%;width:14.47%;height:15.72%", "left:26.44%;top:19.72%;width:14.47%;height:15.72%", "left:43.42%;top:19.72%;width:14.47%;height:15.72%", "left:9.33%;top:37.93%;width:14.47%;height:15.72%", "left:26.44%;top:37.93%;width:14.47%;height:15.72%", "left:43.42%;top:37.93%;width:14.47%;height:15.72%", "left:9.33%;top:56.14%;width:14.47%;height:15.72%", "left:26.44%;top:56.14%;width:14.47%;height:15.72%", "left:43.42%;top:56.14%;width:14.47%;height:15.72%", "left:9.33%;top:74.34%;width:14.47%;height:15.72%", "left:26.44%;top:74.34%;width:14.47%;height:15.72%", "left:43.42%;top:74.34%;width:14.47%;height:15.72%"];
 let vendendo = false, marcado = null;
 function desenharLoja() {
@@ -1171,6 +1188,28 @@ function desenharLoja() {
 }
 const abrirLoja = () => { vendendo = false; marcado = null; desenharLoja(); $("loja").hidden = false; };
 $("fecharLoja").onclick = () => $("loja").hidden = true;
+function abrirExtra(...partes) {
+  $("painel").hidden = true;
+  $("extra").replaceChildren(...partes);
+  $("extraHud").hidden = false;
+}
+$("fecharExtra").onclick = () => $("extraHud").hidden = true;
+function abrirRoupa() {
+  const atual = ITENS[meu.roupa];
+  const guardadas = meu.itens.map((item, i) => ({ item, i })).filter(x => ITENS[x.item]?.veste);
+  abrirExtra(el("h3", "Vestindo"), el("p", atual?.nome || "Sem roupa"),
+    ...guardadas.map(({ item, i }) => el("button", `Vestir ${ITENS[item].nome}`, async () => {
+      const antes = meu.roupa;
+      meu.roupa = item;
+      if (ITENS[antes]) meu.itens[i] = antes; else meu.itens.splice(i, 1);
+      await salvar(); desenharBolsa(); abrirRoupa();
+    })));
+}
+$("armadura").onclick = abrirRoupa;
+$("habilidades").onclick = () => {
+  const lista = meu.habilidades || [];
+  abrirExtra(el("h3", "Habilidades"), ...(lista.length ? lista.map(h => el("p", h.nome || h)) : [el("p", "Nenhuma habilidade ainda.")]));
+};
 $("lojaModo").onclick = () => { vendendo = !vendendo; marcado = null; desenharLoja(); };
 $("lojaAcao").onclick = tentar(async () => {
   const id = (vendendo ? meu.itens : Object.keys(PRECOS))[marcado];
@@ -1178,6 +1217,7 @@ $("lojaAcao").onclick = tentar(async () => {
   const aviso = texto => $("detalhe").append(el("span", texto));
   if (vendendo) {
     if (ITENS[id]?.raro) return aviso("Raro demais para vender");
+    if (ITENS[id]?.fixo) return aviso("Essa roupa não tem valor de venda");
     meu.itens.splice(marcado, 1);
     meu.ouro += Math.max(1, Math.floor((PRECOS[id] || 4) / 2));
     marcado = null;
