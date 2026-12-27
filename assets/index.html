@@ -294,6 +294,17 @@ body.votando #rodada .folha,body.votando #rodada .folhas.quatro .folha{flex:0 0 
 body.votando #rodada .folha b{font-size:14px}
 body.votando #rodada.mesa>p{background:#000a;padding:4px 12px;border-radius:6px;color:#fbe9c0}
 </style>
+<style>
+/* teclado compacto com teclas maiores */
+html #teclado{padding:2px;border-width:5px}
+html #teclado div{gap:2px;margin-top:2px}
+html #teclado button{height:48px;font-size:23px;padding:0;border-width:1px;line-height:1;-webkit-user-select:none;user-select:none;touch-action:none}
+</style>
+<style>
+/* novo personagem maior e Voltar mais baixo */
+.livro .page:has(+ .pagd select) .retrato{height:37cqw}
+#lista .livro .volta{top:81%}
+</style>
 </head>
 <body>
 <div id="carregando" style="position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#1a0e06;color:#fbe9c0;font:18px serif">
@@ -304,7 +315,7 @@ body.votando #rodada.mesa>p{background:#000a;padding:4px 12px;border-radius:6px;
 <script>
 // Baixa as imagens e a fonte antes de mostrar o jogo
 (() => {
-  const arquivos = ["assets/botao-enviar.webp","assets/botao-madeira.webp","assets/botao-menu.webp","assets/botao-tela-cheia.webp","assets/cenario-arvore.jpg","assets/cenario-caverna.jpg","assets/cenario-floresta.jpg","assets/cenario-gruta.jpg","assets/cenario-lago.jpg","assets/cenario-oasis.jpg","assets/cenario-ruinas.jpg","assets/coracao.webp","assets/dado.webp","assets/elfo-homem.webp","assets/elfo-mulher.webp","assets/fonte-pixer.otf","assets/fundo-menu.webp","assets/fundo-taberna.webp","assets/icone-bolsa.webp","assets/logo.webp","assets/loja.webp","assets/moldura-acao.webp","assets/moldura-conversa.webp","assets/npc-arqueiro.webp","assets/npc-barda.webp","assets/npc-cartografo.webp","assets/npc-curandeira.webp","assets/npc-elfo.webp","assets/npc-eremita.webp","assets/npc-esqueleto.webp","assets/npc-ferreira.webp","assets/npc-humana.webp","assets/npc-humano.webp","assets/npc-mago.webp","assets/npc-viajante.webp","assets/painel-bolsa.webp","assets/papel-missao.webp","assets/papel.webp","assets/quadro-missoes.webp","assets/taberneiro.webp"];
+  const arquivos = ["assets/humano-homem.webp","assets/humano-mulher.webp","assets/esqueleto-homem.webp","assets/esqueleto-mulher.webp","assets/botao-enviar.webp","assets/botao-madeira.webp","assets/botao-menu.webp","assets/botao-tela-cheia.webp","assets/cenario-arvore.jpg","assets/cenario-caverna.jpg","assets/cenario-floresta.jpg","assets/cenario-gruta.jpg","assets/cenario-lago.jpg","assets/cenario-oasis.jpg","assets/cenario-ruinas.jpg","assets/coracao.webp","assets/dado.webp","assets/elfo-homem.webp","assets/elfo-mulher.webp","assets/fonte-pixer.otf","assets/fundo-menu.webp","assets/fundo-taberna.webp","assets/icone-bolsa.webp","assets/logo.webp","assets/loja.webp","assets/moldura-acao.webp","assets/moldura-conversa.webp","assets/npc-arqueiro.webp","assets/npc-barda.webp","assets/npc-cartografo.webp","assets/npc-curandeira.webp","assets/npc-elfo.webp","assets/npc-eremita.webp","assets/npc-esqueleto.webp","assets/npc-ferreira.webp","assets/npc-humana.webp","assets/npc-humano.webp","assets/npc-mago.webp","assets/npc-viajante.webp","assets/painel-bolsa.webp","assets/papel-missao.webp","assets/papel.webp","assets/quadro-missoes.webp","assets/taberneiro.webp"];
   let prontos = 0;
   const fechar = () => document.getElementById("carregando")?.remove();
   const contar = () => {
@@ -638,7 +649,7 @@ async function usarItem(texto) {
 const desenharBolsa = () => $("mochila").replaceChildren(mochila(meu, meuId, desenharBolsa));
 
 let vaga = 0; // espaço que está na tela
-const RACAS = { elfo: "Elfo" };
+const RACAS = { elfo: "Elfo", humano: "Humano", esqueleto: "Esqueleto" };
 const SEXOS = { homem: "Homem", mulher: "Mulher" };
 // personagens antigos, sem essa escolha, aparecem como elfo homem
 const retrato = (raca, sexo) => {
@@ -1352,7 +1363,7 @@ function desenharFala() {
 function mostrarConversa(mensagens) {
   const separar = ({ quem, texto, retrato }) => texto.replace(FEITO, "").replace(MARCA, "").replace(GOLPE, (_, v) => `\n💥 Golpe: ${v} de dano.\n`).replace(INICIO, (_, n) => `\n⚔️ Começa a batalha contra ${n}!\n`).replace(FIM, "\n🏳️ A batalha acabou.\n").replace(CONCLUIDA, (_, m) => `\n✅ Missão concluída: ${m}.\n`).replace(DERROTADO, "\n👑 O chefão do reino foi derrotado!\n").replace(BOATO, (_, s, n, fato) => `\n📜 Boato ${s === "+" ? "bom" : "ruim"}: ${n} ${fato}.\n`).replace(DANO, (_, n, v) => `\n⚔️ ${n} perde ${Math.min(12, v)} PV.\n`).replace(ITEM, (_, n, item) => `\n🎁 ${n} recebe: ${item}.\n`).replace(OURO, (_, n, v) => `\n🪙 ${n} ganha ${Math.min(50, v)} de ouro.\n`).split("\n").filter(l => l.trim()).map(linha => {
     const fala = quem === "Narrador" && linha.match(/^([^:]{2,25}):\s*(.+)/);
-    return { nome: fala ? fala[1].replace(/[*_]/g, "").trim() : quem, texto: fala ? fala[2].replace(/^\*+\s*/, "") : linha, npc: !!fala, retrato: /^elfo-(homem|mulher)$/.test(retrato) ? retrato : "" };
+    return { nome: fala ? fala[1].replace(/[*_]/g, "").trim() : quem, texto: fala ? fala[2].replace(/^\*+\s*/, "") : linha, npc: !!fala, retrato: /^(elfo|humano|esqueleto)-(homem|mulher)$/.test(retrato) ? retrato : "" };
   });
   const hist = document.getElementById("hist");
   hist.replaceChildren(...mensagens.flatMap(separar).map(paragrafo));
@@ -1408,7 +1419,7 @@ document.getElementById("bolsaHud").onclick = e => {
   teclado.id = "teclado"; teclado.hidden = true;
   campo.parentElement.after(teclado);
   campo.setAttribute("inputmode", "none"); // não abre o teclado do celular
-  let maiuscula = false, numeros = false;
+  let maiuscula = false, numeros = false, acentos = false, espera, segurou = false;
   const escrever = texto => {
     const ini = campo.selectionStart, fim = campo.selectionEnd;
     if (campo.value.length - (fim - ini) >= campo.maxLength) return;
@@ -1430,7 +1441,7 @@ document.getElementById("bolsaHud").onclick = e => {
   function desenhar() {
     const linhas = numeros
       ? ["1234567890", "-+/:()$%&@", ".,?!;\"'*=#", ["abc", "espaço", "⌫", "OK"]]
-      : ["qwertyuiop", "asdfghjklç", "áâãéêíóôõú", ["⇧", ..."zxcvbnm", "⌫"], ["123", ",", "espaço", ".", "?", "OK"]];
+      : [...(acentos ? ["áàâãéêíóôõúç"] : []), "qwertyuiop", "asdfghjkl", ["⇧", ..."zxcvbnm", "⌫"], ["123", ",", "espaço", ".", "?", "OK"]];
     teclado.replaceChildren(...linhas.map(linha => {
       const fileira = document.createElement("div");
       fileira.append(...[...linha].map(tecla => {
@@ -1440,10 +1451,19 @@ document.getElementById("bolsaHud").onclick = e => {
         if (tecla === "espaço") b.className = "espaco";
         else if (acoes[tecla]) b.className = "largo";
         b.onclick = () => {
+          if (tecla === "⇧" && segurou) return;
           if (acoes[tecla]) return acoes[tecla]();
           escrever(letra);
-          if (maiuscula) { maiuscula = false; desenhar(); }
+          if (maiuscula || acentos) { maiuscula = acentos = false; desenhar(); }
         };
+        if (tecla === "⇧") { // segurar a seta abre ou fecha os acentos
+          b.onpointerdown = () => {
+            segurou = false;
+            espera = setTimeout(() => { segurou = true; acentos = !acentos; desenhar(); }, 400);
+          };
+          b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(espera);
+          b.oncontextmenu = e => e.preventDefault();
+        }
         return b;
       }));
       return fileira;
@@ -1452,7 +1472,7 @@ document.getElementById("bolsaHud").onclick = e => {
   teclado.onpointerdown = e => e.preventDefault(); // mantém o cursor no campo
   const abrir = () => {
     if (campo.disabled || !teclado.hidden) return;
-    maiuscula = !campo.value; numeros = false; desenhar(); teclado.hidden = false;
+    maiuscula = !campo.value; numeros = acentos = false; desenhar(); teclado.hidden = false;
   };
   campo.addEventListener("focus", abrir);
   campo.addEventListener("click", abrir);
