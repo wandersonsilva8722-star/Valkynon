@@ -266,6 +266,7 @@ main>section:not([hidden]):not(#jogo):not(#pers){animation:surgir .25s ease-out}
 #hist,#log{scroll-behavior:smooth;overscroll-behavior:contain}
 #jogo:not([hidden])::before{height:auto;top:0;background:linear-gradient(transparent 55%,rgba(20,10,4,.92)),radial-gradient(ellipse at 50% 42%,transparent 55%,#0008)}
 h1{text-shadow:0 3px 0 #1c0d04,0 0 18px #f2a32466}
+button.ocupado{opacity:.6;cursor:progress}
 @media (prefers-reduced-motion:reduce){main>section{animation:none!important}button{transition:none}}
 </style>
 <style>
@@ -582,7 +583,14 @@ const executar = async fn => {
   $("aviso").textContent = "";
   try { await fn(); } catch (e) { $("aviso").textContent = e.message; }
 };
-const tentar = fn => () => executar(fn);
+const tentar = fn => async e => {
+  const b = e?.currentTarget;
+  if (b?.classList.contains("ocupado")) return;
+  b?.classList.add("ocupado");
+  try { await executar(fn); } finally { b?.classList.remove("ocupado"); }
+};
+// grava em segundo plano: a tela não espera a confirmação do servidor
+const gravar = p => { p.catch(e => $("aviso").textContent = e.message); };
 const mostrar = id => ["login", "menu", "sala", "pers", "jogo"].forEach(x => $(x).hidden = x !== id);
 $("abrir").onclick = () => $("painel").hidden = !$("painel").hidden;
 $("cheia").onclick = () => $("tela").click();
@@ -593,18 +601,30 @@ const el = (tag, texto, clique) => {
   return e;
 };
 const refPers = id => doc(db, "usuarios", auth.currentUser.uid, "personagens", id);
-const meus = async () => Object.fromEntries((await getDocs(collection(db, "usuarios", auth.currentUser.uid, "personagens"))).docs.map(d => [d.id, d.data()]));
+// Personagens ficam em memória e se atualizam sozinhos
+let persDe, persPronto, persCache = {}, persParar;
+function meus() {
+  const uid = auth.currentUser.uid;
+  if (persDe !== uid) {
+    persParar?.(); persDe = uid;
+    persPronto = new Promise((ok, erro) => persParar = onSnapshot(collection(db, "usuarios", uid, "personagens"),
+      s => { persCache = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); ok(); },
+      e => { persDe = null; erro(e); }));
+  }
+  return persPronto.then(() => ({ ...persCache }));
+}
+function gravarPers(id, dados) { persCache[id] = structuredClone(dados); gravar(setDoc(refPers(id), dados)); }
 
 $("entrar").onclick = tentar(() => signInWithEmailAndPassword(auth, $("email").value, $("senha").value));
 $("criar").onclick = tentar(() => createUserWithEmailAndPassword(auth, $("email").value, $("senha").value));
-onAuthStateChanged(auth, u => mostrar(u ? "menu" : "login"));
+onAuthStateChanged(auth, u => { mostrar(u ? "menu" : "login"); if (u) meus().catch(() => {}); });
 document.querySelectorAll(".voltar").forEach(b => b.onclick = () => mostrar("menu"));
 
 // Salva no personagem (permanente) e, se estiver em sala, na cópia da sala
 async function salvar() {
   if (morto) return;
-  await setDoc(refPers(meuId), meu);
-  if (ficha) await setDoc(ficha, { nome: meu.nome, pv: meu.pv, inventario: meu.itens.map(i => ITENS[i]?.nome || i) });
+  gravarPers(meuId, meu);
+  if (ficha) gravar(setDoc(ficha, { nome: meu.nome, pv: meu.pv, inventario: meu.itens.map(i => ITENS[i]?.nome || i) }));
 }
 
 function mochila(p, id, depois) {
@@ -693,7 +713,7 @@ async function telaPersonagens() {
   if (p) {
     const apagar = el("button", "Apagar", async () => {
       if (apagar.dataset.ok !== "1") { apagar.dataset.ok = "1"; apagar.textContent = "Confirmar?"; return; }
-      await deleteDoc(refPers(id)); await telaPersonagens();
+      delete persCache[id]; gravar(deleteDoc(refPers(id))); await telaPersonagens();
     });
     esq.append(el("h2", p.nome), retrato(p.raca, p.sexo, p.cabelo, p.roupa), el("div", `PV ${p.pv}/${PV_MAX}`), apagar);
     if (aba === "inventario") dir.append(el("h3", "Inventário"), mochila(p, id, () => executar(telaPersonagens)));
@@ -756,7 +776,7 @@ function formulario(esq, card, id) {
   esq.replaceChildren(el("h2", "Novo personagem"), previa);
   card.replaceChildren(el("h3", "Características"), sexo, raca, cabelo, roupa, nome, el("button", "Criar personagem", async () => {
     if (!nome.value.trim()) throw new Error("Escreva um nome.");
-    await setDoc(refPers(id), { nome: nome.value.trim(), sexo: sexo.value, raca: raca.value, cabelo: cabelo.value, roupa: roupa.value, pv: PV_MAX, itens: ["tocha", "adaga"] });
+    gravarPers(id, { nome: nome.value.trim(), sexo: sexo.value, raca: raca.value, cabelo: cabelo.value, roupa: roupa.value, pv: PV_MAX, itens: ["tocha", "adaga"] });
     await telaPersonagens();
   }));
 }
@@ -783,8 +803,9 @@ $("ir").onclick = tentar(async () => {
   const codigo = modo ? Math.random().toString(36).slice(2, 8) : $("codigo").value.trim().toLowerCase().replaceAll("/", "");
   if (!codigo) throw new Error("Digite o código da sala.");
   const info = doc(db, "mesas", codigo, "meta", "info");
-  if (modo) await setDoc(info, { dono: auth.currentUser.uid, reino: $("reino").value, missoes: sortearMissoes(REINOS[$("reino").value].missoes) });
-  const sala = (await getDoc(info)).data();
+  const nova = modo && { dono: auth.currentUser.uid, reino: $("reino").value, missoes: sortearMissoes(REINOS[$("reino").value].missoes) };
+  if (nova) await setDoc(info, nova);
+  const sala = nova || (await getDoc(info)).data();
   if (!sala) throw new Error("Sala não encontrada.");
   const r = REINOS[sala.reino];
   // salas antigas, sem sorteio, continuam com as três primeiras
@@ -793,10 +814,10 @@ $("ir").onclick = tentar(async () => {
   cenario = r ? `${r.nome}, reino de ${r.clima}. A aventura começa na ${r.taberna}. Missões no quadro da taberna: ${missoes.join("; ")}.` : "";
   msgs = collection(db, "mesas", codigo, "msgs");
   fichas = collection(db, "mesas", codigo, "fichas");
-  const na = await getDocs(fichas);
+  const [na, todos] = await Promise.all([getDocs(fichas), meus()]);
   if (na.size >= 4 && !na.docs.some(d => d.id === auth.currentUser.uid)) throw new Error("Sala cheia (máximo de 4 jogadores).");
   meuId = $("quem").value;
-  meu = (await getDoc(refPers(meuId))).data();
+  meu = todos[meuId] && structuredClone(todos[meuId]);
   if (!meu) throw new Error("Esse personagem não existe mais.");
   if (igual(meu.nome) === "narrador" || na.docs.some(d => d.id !== auth.currentUser.uid && igual(d.data().nome) === igual(meu.nome)))
     throw new Error("Esse nome não pode ser usado nesta sala. Escolha outro personagem.");
@@ -812,8 +833,8 @@ $("ir").onclick = tentar(async () => {
   }
   ficha = doc(fichas, auth.currentUser.uid);
   await salvar();
-  if (modo) await addDoc(msgs, { quem: "Narrador", t: serverTimestamp(), texto:
-    `Vocês estão na ${r.taberna}, no ${r.nome}.\nTaberneiro: Temos algumas missões esperando por grandes aventureiros! Se quiserem, é só dizer: quero ver as missões.\nTaberneiro: E a loja da taberna está aberta, é só dizer: quero ver a loja.` });
+  if (modo) gravar(addDoc(msgs, { quem: "Narrador", t: serverTimestamp(), texto:
+    `Vocês estão na ${r.taberna}, no ${r.nome}.\nTaberneiro: Temos algumas missões esperando por grandes aventureiros! Se quiserem, é só dizer: quero ver as missões.\nTaberneiro: E a loja da taberna está aberta, é só dizer: quero ver a loja.` }));
   desenharBolsa();
   mostrarPV();
   $("cod").textContent = "Código da sala: " + codigo + " · " + meu.nome;
@@ -927,7 +948,7 @@ async function iniciarRodada(codigo) {
   rodadaCol = collection(db, "mesas", codigo, "rodada");
   minhaVez = doc(rodadaCol, auth.currentUser.uid);
   const pulsar = () => morto || setDoc(minhaVez, { nome: meu.nome, pulso: Date.now() }, { merge: true });
-  await pulsar();
+  gravar(pulsar());
   const falhou = e => $("aviso").textContent = e.message;
   onSnapshot(estadoRef, s => { estado = s.data() || INICIAL; conferir(); }, falhou);
   onSnapshot(rodadaCol, s => {
@@ -1049,8 +1070,10 @@ async function jogar() {
       await addDoc(msgs, { quem: meu.nome, texto: missao ? rodada.opcao.texto : `${rodada.opcao.texto} [🎲 ${dado}/20]${viagem ? " (viagem)" : golpe}`, t: serverTimestamp(),
         ...(luta_ ? {} : { retrato: comRoupa(aparencia(meu.raca || undefined, meu.sexo || undefined, meu.cabelo), meu.roupa) }) });
     }
-    lerLuta((await getDocs(query(msgs, orderBy("t")))).docs.map(d => d.data()));
-    const historico = (await getDocs(ultimas)).docs.map(d => d.data().quem + ": " + d.data().texto).join("\n");
+    const [todas, lidas] = await Promise.all([getDocs(query(msgs, orderBy("t"))), getDocs(fichas)]);
+    const conversa = todas.docs.map(d => d.data());
+    lerLuta(conversa);
+    const historico = conversa.slice(-30).map(m => m.quem + ": " + m.texto).join("\n");
     // tenta até três vezes; se não der, libera uma nova rodada
     let r, d;
     for (let tentativa = 0; tentativa < 3; tentativa++) {
@@ -1068,7 +1091,7 @@ async function jogar() {
         chefe: chefeLiberado() ? chefe : "",
         chefeVencido: venceu,
         concluidas: missoes.filter(m => feitas.has(semPonto(m))),
-        fichas: (await getDocs(fichas)).docs.map(d => d.data())
+        fichas: lidas.docs.map(d => d.data())
       })
     });
     d = await r.json();
@@ -1178,8 +1201,9 @@ $("enviar").onclick = tentar(async () => {
     return pedido[2] === "loja" ? abrirLoja() : abrirQuadro();
   }
   if (emLuta()) await usarItem(texto);
-  await setDoc(minhaVez, { n: estado.n, texto, voto: null }, { merge: true });
   $("acao").value = "";
+  gravar(setDoc(minhaVez, { n: estado.n, texto, voto: null }, { merge: true })
+    .catch(e => { $("acao").value = texto; throw e; }));
 });
 </script>
 <script>
