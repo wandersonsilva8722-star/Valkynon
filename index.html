@@ -268,6 +268,32 @@ main>section:not([hidden]):not(#jogo):not(#pers){animation:surgir .25s ease-out}
 h1{text-shadow:0 3px 0 #1c0d04,0 0 18px #f2a32466}
 @media (prefers-reduced-motion:reduce){main>section{animation:none!important}button{transition:none}}
 </style>
+<style>
+.livro .inv{grid-template-columns:repeat(3,1fr);gap:.8cqw}
+.livro .inv button{aspect-ratio:1;min-height:0;margin:0;padding:12%;border:0;border-image:none;border-radius:0;box-shadow:none;background:url(data:image/webp;base64,UklGRgIHAABXRUJQVlA4WAoAAAAQAAAAfwAAfwAAQUxQSFsAAAABDzD/ERGCbWxbUZ7rDymBUihNSrMUyyD67DyZMTKK6P8EQGNtQ6wBxPEN0GmRUiqOCzxhKIuHiBJZ87tz0773ohxl/n+BEU8YcCAE0LFtmlDbG807CsY5KF4DAFZQOCCABgAAECAAnQEqgACAAD5RJJBEo6IiFQxlGDgFBLKAZ5BlwcTJ77fpb213mA8670WedV6Unqn/qr7AHlw+zZ/hP+fXluWXl5Ukf67147LHfTOVcI2lox8f7n1VNHv1F/0fcL/V7fQP1VCgfQdxgt7HI9m2fDerYu87dw5yInK1HEDJan8TFqIQyX3AD105rdIbzR3JH/ecTfO1/RxI1Zv68Fm6GRVmcX6g4Ge1CIyhNjLX/UqWL8UZOIyLLLl+2GVhbbthZdgg54v172Q8E3lBAVAsnO2Jv0Dtscp8eY6NMGIefp8q83XYxH+4JsT8FfVTxTjdeyLFqXe4ue4uwEOT/QVs9NAfCskpe5i2AAD+5yB/MePQh//SHzlf8FRlq1c/BkefVxiVJsmhXmDSD53242ssV9/vQHjqp6SeWXNmk+2fh08OMJCHpEUvbCANOhJJ+3sxKcQBPGUfmjqGxh9peT8qf59GImf208xnYVmpdmyTFXsRROR+FV2l4hg2kXXjE3uT9bRo9vPz0JhP6fA8rnPZ4UdWH0Xl0zmn2vDBnh+SJh8q4zcDWaWTqdaPfTXtP+uKeXT93PjLZ7jMpqcYvZLN/k4frIWPolbmkBuzNGoX1x3TFvY/OjA7bkSMw2kUB+yNApgBnGqK+HXBF116k0AVe3BYWZVm8JJeJG85bRqfE/DZn26SikSn+qjXtfJqmVrjCoQBQt/vk83DiKzn3rAk97xtY2ODu7bjitRI/rtCR9GIEuSxxMacxq7OK+Xzeabs1zgg83PSk6RYWHXWImQjTBKvED+pF2EM1OHSnwKKyTbAqbqH8TPdJwgW6pcZiDt6ZG3/E8xXBPx0LYnWvVNMspewDWdewS4NHU2bdIf4WiELIkWwVJfQmbEGCnAgqiUF5P87j/w3arDofxF0tzRU6p7e0hFkPvvFNFsEcngnO7YN0dix2TZp7tC8Deh6zx7y9A2opS9y7idT4qfMs437z4Otj2sIEoAjopZ8ciiXT0+RJgrRlUx5e1OpnjK7Ea7azwJ+n33tTF6rRWhBZsXkNN6Rli2qcUFHO7FJ4lTce9QxAifku7yP/eXW3orFwDezTMzi/rM61fRGh10UELNInAP/nEiOUyKYqKm3CEuY6mUTbDJgZKX9Z4+ydibrQ6ev/vv+hz+kC9yagPpDYemg+tU3K4znXTG3gL0rPAT7vSSX2ukbhFwJTxEZw082pmjL29SGTBdEewWSzQ+7qvExgqRB0KNBoCteLgJkR6qvipne7kLfFPi4zBYYlt93f/y3XjjkKbOWI4jkLK58gK/rUCwg5Bhz/QTLIhWEmeiqjxkXA4BJEd8hY19e+/yY+bC+9/8nSHNYyiukRqpnWRmYZBfyeVeJoKzwF+m/Y3mEjU7KsAtrmaAAAAMrTKXHqMNy3JIkxcpo1rE/oA5wWehid1kx9B4gBpUIWlzNFsuhmTTMHs+8ukP5Q4x8/nLVS72kgpSmrgcaIpum31FiIlJq4XfBgwDJIMrtLEpdwp+SHEpcfcNlc5ygm7cnlveCrWo+b9LW90Rznc9uwbPqA5qvgAAnKXm/eC3R/Dhk/rUAg6f0Zmm7IWxjU057E7sO+Y3mv4SFN7YlKQe3YNb8Z1IJPsu/x15CPGQvKUXhvRqNX86ttV7xgPFMZNSRF6ORRlBwzCPjsjIhGIoH1VXKCnLEepUruu+KC78UVogtHDyQ2YG/tSV3pH5Gw8seNE9fbpGdvjgRUcQI2u8tiB8mIl/Rwnvcvv2Of7y6BRRH/nw2ZPygfem8LdtZWiaWZFxa+zSY8tI2AYNTx7wn3HsstJF2aG27pZhTCrrxdNP7817rrFk4d6tDTLFTitag5+ZBZEX9x32Xbea2iYJH3pD0+3k5jcKn6qS8LBOzf9dBxosBVI5fVP7jfgXpg8CDR/T8vs1inSSDBOaxOTwT5vy0zpMoPaX1jRilXAnF84IUKR3yt2wsg828wtxamLaAj+71j24rNG/SpjXPgw60fu5xpVJziWvxaYFldljgXmdEq6BCvXjhFaPTIrR1D8UzHiX/oMct/US0zpODwLmntR1tMNMJAAnMPGNfuQogbDDFAs9HjDV11f5u4CWMQP3v8Ywf+5Zqjjiwibd58lInxhy60tfj9Yw5CmC5UF/YMVLbNZXYbpgEkw3en+mnIFeF5w7fOQEn3G5sPw+5RQ5mcg27lenbKA4zO/EF2+8OsXq1u1Cv4AA=) center/100% 100% no-repeat;color:#f5dca8;font-size:1.7cqw;text-shadow:0 1px 1px #000}
+.livro .inv button span{filter:none;font-size:3.4cqw}
+</style>
+<style>
+/* cenário em movimento e vinheta nas bordas */
+#jogo:not([hidden]){overflow:hidden}
+#jogo::after{content:"";position:absolute;inset:0;z-index:-1;background-image:inherit;background-size:cover;background-position:center;pointer-events:none;animation:cenario 22s ease-in-out infinite alternate;will-change:transform}
+@keyframes cenario{from{transform:scale(1.04) translate(-1.2%,-.6%)}to{transform:scale(1.12) translate(1.2%,.8%)}}
+#jogo:not([hidden])::before{background:linear-gradient(transparent 55%,rgba(20,10,4,.92)),radial-gradient(ellipse 85% 75% at 50% 45%,transparent 45%,rgba(0,0,0,.45) 75%,rgba(0,0,0,.85) 100%)}
+@media (prefers-reduced-motion:reduce){#jogo::after{animation:none}}
+</style>
+<style>
+/* narração no topo */
+#narracao{position:absolute;top:56px;left:8px;right:8px;max-width:600px;max-height:30%;margin:0 auto;overflow-y:auto;padding:10px 14px;background:rgba(12,6,2,.78);color:#fbe9c0;border-radius:10px;font-size:16px;line-height:1.4;text-align:center;z-index:2;cursor:pointer}
+#narracao[hidden],#jogo #log[hidden]{display:none}
+#narracao p{margin:0} #narracao b{display:none} #narracao small{display:block;margin-top:6px;font-size:10px;opacity:.7}
+/* votação: só os papéis sobre o cenário */
+body.votando #log,body.votando #narracao,body.votando .barra,body.votando #teclado,body.votando #npc{display:none!important}
+body.votando #rodada.mesa{background:transparent}
+body.votando #rodada .folhas{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:100%}
+body.votando #rodada .folha,body.votando #rodada .folhas.quatro .folha{flex:0 0 calc(50% - 6px);max-width:230px;font-size:16px;padding:18px 14px}
+body.votando #rodada .folha b{font-size:14px}
+body.votando #rodada.mesa>p{background:#000a;padding:4px 12px;border-radius:6px;color:#fbe9c0}
+</style>
 </head>
 <body>
 <div id="carregando" style="position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#1a0e06;color:#fbe9c0;font:18px serif">
@@ -339,6 +365,7 @@ h1{text-shadow:0 3px 0 #1c0d04,0 0 18px #f2a32466}
   </div>
   <button id="seta" aria-label="Ver conversa"><svg viewBox="0 0 12 7" width="18" height="11" fill="currentColor" shape-rendering="crispEdges"><path d="M0 0h1v2h-1zM1 1h1v2h-1zM2 2h1v2h-1zM3 3h1v2h-1zM4 4h1v2h-1zM5 5h1v2h-1zM11 0h1v2h-1zM10 1h1v2h-1zM9 2h1v2h-1zM8 3h1v2h-1zM7 4h1v2h-1zM6 5h1v2h-1z"/></svg></button>
   <div id="hist" hidden></div>
+  <div id="narracao" hidden></div>
   <div id="log"></div>
   <div id="rodada" hidden></div>
   <div class="barra"><input autocomplete="off" id="acao" maxlength="100" placeholder="O que você faz?"><button id="enviar">Enviar</button></div>
@@ -913,6 +940,7 @@ function desenharRodada() {
   $("acao").placeholder = estado.fase !== "propor" ? "Aguarde a próxima rodada" : enviei ? "Ação enviada" : emLuta() ? "Ou escreva um truque / use um item" : "Sua sugestão de ação";
   if (chave === desenho) return;
   desenho = chave;
+  document.body.classList.toggle("votando", estado.fase === "votar");
   const itens = [];
   const folha = (o, clique) => {
     const f = el(clique ? "button" : "div", "", clique);
@@ -1230,6 +1258,48 @@ function murmurio(quem, letra) {
   voz.start(agora);
   voz.stop(agora + 0.13);
 }
+// Narrador: voz grave de uma entidade, com o eco de uma caverna
+let caverna, ultimoEco = 0;
+function ecoCaverna() {
+  if (caverna) return caverna;
+  const n = audio.sampleRate * 3, resposta = audio.createBuffer(2, n, audio.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = resposta.getChannelData(c);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+  }
+  const eco = audio.createConvolver(), volumeEco = audio.createGain(), atraso = audio.createDelay(1), volta = audio.createGain();
+  eco.buffer = resposta; volumeEco.gain.value = 0.55;
+  atraso.delayTime.value = 0.31; volta.gain.value = 0.35; // repetição que bate nas paredes
+  caverna = audio.createGain();
+  caverna.connect(audio.destination);
+  caverna.connect(eco).connect(volumeEco).connect(audio.destination);
+  caverna.connect(atraso).connect(volta).connect(atraso);
+  volta.connect(eco);
+  return caverna;
+}
+function vozCaverna(letra) {
+  const formantes = VOGAIS[letra.toLowerCase().normalize("NFD")[0]];
+  if (!formantes || audio?.state !== "running" || audio.currentTime - ultimoEco < 0.24) return;
+  const agora = ultimoEco = audio.currentTime, volume = audio.createGain();
+  const tom = 58 * (0.9 + Math.random() * 0.2);
+  volume.gain.setValueAtTime(0, agora);
+  volume.gain.linearRampToValueAtTime(0.16, agora + 0.08);
+  volume.gain.linearRampToValueAtTime(0, agora + 0.34);
+  const filtros = formantes.map(f => {
+    const filtro = audio.createBiquadFilter();
+    filtro.type = "bandpass"; filtro.frequency.value = f * 0.6; filtro.Q.value = 5;
+    filtro.connect(volume); return filtro;
+  });
+  const grave = audio.createBiquadFilter();
+  grave.type = "lowpass"; grave.frequency.value = 260; grave.connect(volume);
+  for (const t of [tom, tom * 1.015, tom / 2]) { // vozes sobrepostas
+    const voz = audio.createOscillator();
+    voz.type = "sawtooth"; voz.frequency.value = t;
+    [...filtros, grave].forEach(f => voz.connect(f));
+    voz.start(agora); voz.stop(agora + 0.36);
+  }
+  volume.connect(ecoCaverna());
+}
 const TABERNEIRO = "assets/taberneiro.webp";
 // "**O Cartógrafo**" e "Cartografo" são o mesmo personagem
 const chaveNPC = nome => nome.toLowerCase().normalize("NFD").replace(/\p{M}|[*_"]/gu, "").trim().replace(/^(o|a) /, "");
@@ -1239,9 +1309,13 @@ function desenharFala() {
   const caixa = document.getElementById("log"), npc = document.getElementById("npc");
   clearInterval(digitando); digitando = null; npc.classList.remove("falando");
   const f = falas[atual];
+  // narração no alto da tela; falas dos personagens na caixa de baixo
+  const topo = document.getElementById("narracao"), narrando = !!f && f.nome === "Narrador";
+  topo.hidden = !narrando; caixa.hidden = narrando;
+  const alvo = narrando ? topo : caixa;
   if (!f) { npc.hidden = true; return caixa.replaceChildren(); }
   const p = paragrafo({ nome: f.nome, texto: "" }), texto = p.appendChild(document.createTextNode(""));
-  caixa.replaceChildren(p); caixa.scrollTop = 0;
+  alvo.replaceChildren(p); alvo.scrollTop = 0;
   const letras = Array.from(f.texto);
   let i = 0;
   completar = () => {
@@ -1269,8 +1343,9 @@ function desenharFala() {
   digitando = setInterval(() => {
     if (document.getElementById("dado") || document.getElementById("viagem")) return; // espera a tela do dado sumir
     texto.textContent += letras[i++] || "";
-    if (npc.classList.contains("falando")) murmurio(quem, letras[i - 1] || " ");
-    caixa.scrollTop = caixa.scrollHeight;
+    if (narrando) vozCaverna(letras[i - 1] || " ");
+    else if (npc.classList.contains("falando")) murmurio(quem, letras[i - 1] || " ");
+    alvo.scrollTop = alvo.scrollHeight;
     if (i >= letras.length) completar();
   }, 35);
 }
@@ -1301,6 +1376,7 @@ document.getElementById("log").onclick = () => {
   if (digitando) completar();
   else if (atual < falas.length - 1) { atual++; desenharFala(); }
 };
+document.getElementById("narracao").onclick = () => document.getElementById("log").click();
 document.getElementById("seta").onclick = () => {
   const hist = document.getElementById("hist");
   hist.hidden = !hist.hidden;
