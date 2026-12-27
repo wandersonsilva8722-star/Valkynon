@@ -245,6 +245,12 @@ body:has(#pers:not([hidden])) #aviso{position:fixed;top:4px;left:8px;right:8px;z
 .livro .pagd{left:53.0%;width:27.1%;top:10.0%;height:75.7%}
 .livro .page .retrato{height:20cqw}
 #lista .livro .volta{left:27.7%;top:86.1%;width:12.7%}
+.livro .quadro .retrato{height:100%}
+.livro .busto{position:absolute;left:13%;top:16%;width:74%;height:58%;overflow:hidden}
+.livro .busto .retrato{position:absolute;left:50%;top:0;transform:translateX(-50%);height:230%;max-width:none;margin:0}
+.livro .pagd{left:50.5%;width:30%}
+.livro .pagd .inv{margin-left:auto;margin-right:auto}
+.livro .page .retrato{height:25cqw}
 </style>
 </head>
 <body>
@@ -583,7 +589,8 @@ async function telaPersonagens() {
     const q = el("button", "", async () => { vaga = i; await telaPersonagens(); });
     q.className = "quadro q" + i + (i === vaga ? " sel" : "");
     q.setAttribute("aria-label", todos[v]?.nome || "Espaço vazio");
-    if (todos[v]) q.append(retrato(todos[v].raca, todos[v].sexo)); else q.textContent = "+";
+    if (todos[v]) { const busto = el("span", ""); busto.className = "busto"; busto.append(retrato(todos[v].raca, todos[v].sexo)); q.append(busto); }
+    else q.textContent = "+";
     livro.append(q);
   });
   [["inventario", "Inventário"], ["habilidades", "Habilidades"], ["historia", "História"]].forEach(([chave, nome], i) => {
@@ -610,8 +617,7 @@ async function telaPersonagens() {
         : [el("p", "Sua história ainda não começou.")]));
     }
   } else {
-    esq.append(el("h2", "Vazio"));
-    formulario(dir, id);
+    formulario(esq, dir, id);
   }
   const voltar = el("button", "Voltar", () => mostrar("menu"));
   voltar.className = "volta";
@@ -620,7 +626,7 @@ async function telaPersonagens() {
   mostrar("pers");
 }
 
-function formulario(card, id) {
+function formulario(esq, card, id) {
   const lista = opcoes => {
     const s = el("select", "");
     s.append(...Object.entries(opcoes).map(([valor, texto]) => new Option(texto, valor)));
@@ -634,7 +640,8 @@ function formulario(card, id) {
   sexo.onchange = raca.onchange = () => previa.src = `assets/${raca.value}-${sexo.value}.webp`;
   sexo.setAttribute("aria-label", "Homem ou mulher");
   raca.setAttribute("aria-label", "Raça");
-  card.replaceChildren(previa, sexo, raca, nome, el("button", "Criar personagem", async () => {
+  esq.replaceChildren(el("h2", "Novo personagem"), previa);
+  card.replaceChildren(el("h3", "Características"), sexo, raca, nome, el("button", "Criar personagem", async () => {
     if (!nome.value.trim()) throw new Error("Escreva um nome.");
     await setDoc(refPers(id), { nome: nome.value.trim(), sexo: sexo.value, raca: raca.value, pv: PV_MAX, itens: ["tocha", "adaga"] });
     await telaPersonagens();
