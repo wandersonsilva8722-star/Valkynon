@@ -169,6 +169,15 @@ button#armadura{right:8px;background:url(assets/icone-armadura.webp) center/cont
 button#habilidades{left:8px;background:url(assets/icone-habilidades.webp) center/contain no-repeat}
 #extraHud{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:12px;padding:16px;background:#000d;color:#fbe9c0;text-align:center;overflow:auto}
 #extraHud[hidden]{display:none}
+#extra .corpo{display:flex;align-items:center;justify-content:center;gap:16px}
+#extra .retrato{width:auto;height:min(260px,45vh);image-rendering:pixelated}
+#extra .espacos{display:flex;flex-direction:column;gap:8px}
+#extra .espacos button{width:84px;height:84px;margin:0;padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#e8cd9c;color:#2b1a0e;border:3px solid #543018;border-radius:6px;box-shadow:none}
+#extra .espacos button.sel{border-color:#f2a324;box-shadow:0 0 8px #f2a324}
+#extra .espacos span{font-size:30px}
+#extra .espacos img{width:40px;height:40px;image-rendering:pixelated}
+#extra .espacos .vazio span,#extra .espacos .vazio img{opacity:.45}
+#extra .espacos small{font-size:11px}
 #bolsaHud{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;background:#000b;overflow:auto}
 #bolsaHud[hidden]{display:none}
 #mochila{width:min(100%,340px,60vh)}
@@ -636,9 +645,19 @@ document.querySelectorAll(".voltar").forEach(b => b.onclick = () => mostrar("men
 async function salvar() {
   if (morto) return;
   gravarPers(meuId, meu);
-  if (ficha) gravar(setDoc(ficha, { nome: meu.nome, pv: meu.pv, inventario: meu.itens.map(i => ITENS[i]?.nome || i) }));
+  if (ficha) gravar(setDoc(ficha, { nome: meu.nome, pv: meu.pv, inventario: [...meu.itens, meu.arma, meu.anel].filter(Boolean).map(i => ITENS[i]?.nome || i) }));
 }
 
+const ESPACOS_CORPO = { roupa: "Armadura", arma: "Arma", anel: "Anel" };
+const espacoDe = item => !item ? null : ITENS[item]?.veste ? "roupa"
+  : /^(adaga|arco|machado|espada|lan[çc]a|cajado|martelo|faca|clava)/i.test(item) ? "arma"
+  : /^anel/i.test(item) ? "anel" : null;
+// troca o item da bolsa com o que está no corpo
+function equipar(p, i) {
+  const item = p.itens[i], onde = espacoDe(item), antes = p[onde];
+  p[onde] = item;
+  if (antes && antes !== "nenhuma") p.itens[i] = antes; else p.itens.splice(i, 1);
+}
 function mochila(p, id, depois) {
   const caixa = el("div", ""), grade = el("div", ""), opcoes = el("div", "");
   grade.className = "inv";
@@ -649,13 +668,10 @@ function mochila(p, id, depois) {
       if (!tem) return;
       const botoes = [];
       // "Usar" só aparece na bolsa durante a aventura
-      if (ITENS[tem]?.veste) botoes.push(el("button", "Vestir", async () => {
-        const antes = p.roupa;
-        p.roupa = tem;
-        if (ITENS[antes]) p.itens[i] = antes; else p.itens.splice(i, 1);
-        meu = p; meuId = id; await salvar(); depois();
+      if (espacoDe(tem)) botoes.push(el("button", "Equipar", async () => {
+        equipar(p, i); meu = p; meuId = id; await salvar(); depois();
       }));
-      else if (!$("jogo").hidden) botoes.push(el("button", "Usar", () => {
+      if (!$("jogo").hidden && !ITENS[tem]?.veste) botoes.push(el("button", "Usar", () => {
         if (estado?.fase !== "propor") throw new Error("Espere a hora de propor uma ação para usar o item.");
         $("acao").value = `Uso ${rotulo(tem)} `;
         $("bolsaHud").hidden = true;
@@ -918,6 +934,17 @@ function lerLuta(lista) {
   }
   desenharVida();
 }
+// Figura do inimigo, escolhida pelo nome (do mais específico para o mais geral)
+const FIGURAS = [
+  ["urso-polar", /urso.*(polar|branco|neve|gelo)/], ["lobo-branco", /lobo.*(branco|neve|gelo|artico)/],
+  ["urso", /\bursos?\b/], ["lobo", /\b(lobos?|alcateia)\b/], ["aranha", /aranha|tarantula/], ["escorpiao", /escorpi/],
+  ["serpente", /serpente|\bcobras?\b|vibora|naja/], ["mumia", /mumia/], ["espantalho", /espantalho/],
+  ["gigante-gelo", /(gigante|golem|ogro|troll).*(gelo|neve)/], ["espirito-areia", /(espirito|genio|elemental).*(areia|deserto)/],
+  ["espirito-agua", /(espirito|elemental|ninfa).*(agua|lago|rio|mata)/],
+  ["bandido-deserto", /(bandid|ladr|salteador|saquead).*(deserto|areia|duna)|nomade/],
+  ["saqueador", /saqueador|explorador|cacador de (tesouro|reliquia)/], ["bandido", /bandid|ladr|salteador|assaltante/],
+];
+const figuraDe = nome => FIGURAS.find(([, r]) => r.test(igual(nome)))?.[0];
 function desenharVida() {
   let barra = $("vidaInimigo");
   if (!emLuta()) return barra?.remove();
@@ -933,6 +960,13 @@ function desenharVida() {
   cheio.style.cssText = `height:100%;width:${100 * luta.vida / luta.max}%;background:#c0261b`;
   fundo.append(cheio);
   barra.replaceChildren(el("span", `⚔️ ${luta.nome} · ${luta.vida}/${luta.max}`), fundo);
+  const figura = figuraDe(luta.nome);
+  if (figura) {
+    const img = el("img", "");
+    img.src = `assets/inimigo-${figura}.webp`; img.alt = luta.nome;
+    img.style.cssText = "display:block;height:min(160px,22vh);max-width:100%;object-fit:contain;margin:0 auto 4px;image-rendering:pixelated";
+    barra.prepend(img);
+  }
   if (luta.vida < antes) barra.animate([{ translate: "-8px" }, { translate: "8px" }, { translate: "0" }], { duration: 120, iterations: 3 });
   barra.dataset.vida = luta.vida;
 }
@@ -1194,16 +1228,40 @@ function abrirExtra(...partes) {
   $("extraHud").hidden = false;
 }
 $("fecharExtra").onclick = () => $("extraHud").hidden = true;
-function abrirRoupa() {
-  const atual = ITENS[meu.roupa];
-  const guardadas = meu.itens.map((item, i) => ({ item, i })).filter(x => ITENS[x.item]?.veste);
-  abrirExtra(el("h3", "Vestindo"), el("p", atual?.nome || "Sem roupa"),
-    ...guardadas.map(({ item, i }) => el("button", `Vestir ${ITENS[item].nome}`, async () => {
-      const antes = meu.roupa;
-      meu.roupa = item;
-      if (ITENS[antes]) meu.itens[i] = antes; else meu.itens.splice(i, 1);
-      await salvar(); desenharBolsa(); abrirRoupa();
-    })));
+function abrirRoupa(escolhido = "roupa") {
+  if (typeof escolhido !== "string") escolhido = "roupa";
+  const corpo = el("div", ""), espacos = el("div", "");
+  corpo.className = "corpo";
+  espacos.className = "espacos";
+  for (const [onde, titulo] of Object.entries(ESPACOS_CORPO)) {
+    const item = meu[onde] === "nenhuma" ? null : meu[onde];
+    const b = el("button", "", () => abrirRoupa(onde));
+    let icone;
+    if (onde === "roupa" && !item) { icone = el("img", ""); icone.src = "assets/icone-armadura.webp"; icone.alt = ""; }
+    else icone = el("span", item ? ITENS[item]?.icone || (onde === "arma" ? "🗡️" : "💍") : onde === "arma" ? "⚔️" : "💍");
+    b.append(icone, el("small", item ? ITENS[item]?.nome || item : titulo));
+    if (!item) b.classList.add("vazio");
+    if (onde === escolhido) b.classList.add("sel");
+    espacos.append(b);
+  }
+  corpo.append(retrato(meu.raca, meu.sexo, meu.cabelo, meu.roupa), espacos);
+
+  const opcoes = el("div", "");
+  opcoes.className = "opcoes-item";
+  const salvarEVoltar = async () => { await salvar(); desenharBolsa(); abrirRoupa(escolhido); };
+  if (meu[escolhido] && meu[escolhido] !== "nenhuma") opcoes.append(el("button", "Tirar", async () => {
+    if (meu.itens.length >= ESPACOS) throw new Error("Bolsa cheia.");
+    meu.itens.push(meu[escolhido]);
+    meu[escolhido] = escolhido === "roupa" ? "nenhuma" : null;
+    await salvarEVoltar();
+  }));
+  meu.itens.forEach((item, i) => {
+    if (espacoDe(item) === escolhido) opcoes.append(el("button", `Equipar ${ITENS[item]?.nome || item}`, async () => {
+      equipar(meu, i); await salvarEVoltar();
+    }));
+  });
+  if (!opcoes.children.length) opcoes.append(el("p", "Nada na bolsa para este espaço."));
+  abrirExtra(el("h3", "Equipamento"), corpo, opcoes);
 }
 $("armadura").onclick = abrirRoupa;
 $("habilidades").onclick = () => {
@@ -1582,6 +1640,16 @@ document.getElementById("bolsaHud").onclick = e => {
   campo.parentElement.after(teclado);
   campo.setAttribute("inputmode", "none"); // não abre o teclado do celular
   let maiuscula = false, numeros = false, acentos = false, espera, segurou = false;
+  // mantém visível o trecho onde se está digitando
+  const regua = document.createElement("canvas").getContext("2d");
+  campo.addEventListener("input", () => requestAnimationFrame(() => {
+    if (campo.selectionEnd === campo.value.length) { campo.scrollLeft = campo.scrollWidth; return; }
+    const e = getComputedStyle(campo);
+    regua.font = `${e.fontWeight} ${e.fontSize} ${e.fontFamily}`;
+    const x = regua.measureText(campo.value.slice(0, campo.selectionEnd)).width;
+    const largura = campo.clientWidth - parseFloat(e.paddingLeft) - parseFloat(e.paddingRight);
+    if (x < campo.scrollLeft || x > campo.scrollLeft + largura) campo.scrollLeft = Math.max(0, x - largura / 2);
+  }));
   const escrever = texto => {
     const ini = campo.selectionStart, fim = campo.selectionEnd;
     if (campo.value.length - (fim - ini) >= campo.maxLength) return;
