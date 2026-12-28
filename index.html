@@ -591,7 +591,7 @@ async function morrer(relato) {
   await addDoc(msgs, { quem: "Narrador", texto: `${meu.nome} caiu em combate e morreu.`, t: serverTimestamp() });
   const tela = el("div", ""), sair = el("button", "Voltar ao menu", () => location.reload());
   tela.id = "morte";
-  const cenaFinal = relato.replace(FEITO, "").replace(MARCA, "").replace(DANO, "").replace(ITEM, "").replace(OURO, "").replace(BOATO, "").replace(CONCLUIDA, "").replace(DERROTADO, "").replace(INICIO, "").replace(FIM, "").trim();
+  const cenaFinal = relato.replace(FEITO, "").replace(MARCA, "").replace(DANO, "").replace(ITEM, "").replace(OURO, "").replace(BOATO, "").replace(CONCLUIDA, "").replace(ETAPA, "").replace(DERROTADO, "").replace(INICIO, "").replace(FIM, "").trim();
   tela.append(el("h2", `${meu.nome} morreu`), el("p", cenaFinal), el("p", "O personagem foi excluído."), sair);
   document.body.append(tela);
 }
@@ -836,12 +836,13 @@ $("ir").onclick = tentar(async () => {
   const codigo = modo ? Math.random().toString(36).slice(2, 8) : $("codigo").value.trim().toLowerCase().replaceAll("/", "");
   if (!codigo) throw new Error("Digite o código da sala.");
   const info = doc(db, "mesas", codigo, "meta", "info");
-  const nova = modo && { dono: auth.currentUser.uid, reino: $("reino").value, missoes: sortearMissoes(REINOS[$("reino").value].missoes) };
+  const nova = modo && { dono: auth.currentUser.uid, reino: $("reino").value, missoes: sortearMissoes(REINOS[$("reino").value].missoes), etapas: true };
   if (nova) await setDoc(info, nova);
   const sala = nova || (await getDoc(info)).data();
   if (!sala) throw new Error("Sala não encontrada.");
   const r = REINOS[sala.reino];
   // salas antigas, sem sorteio, continuam com as três primeiras
+  exigeEtapas = !!sala.etapas;
   missoes = sala.missoes || r?.missoes.slice(0, 3) || [];
   chefe = CHEFES[sala.reino] || "";
   cenario = r ? `${r.nome}, reino de ${r.clima}. A aventura começa na ${r.taberna}. Missões no quadro da taberna: ${missoes.join("; ")}.` : "";
@@ -875,6 +876,7 @@ $("ir").onclick = tentar(async () => {
   onSnapshot(query(msgs, orderBy("t")), s => {
       lerBoatos(s.docs.map(d => d.data()));
       lerLuta(s.docs.map(d => d.data()));
+      if (estadoRef) conferir();
       lerProgresso(s.docs.map(d => d.data()));
       conferir();
       mostrarConversa(s.docs.map(d => d.data()));
@@ -903,17 +905,25 @@ const fama = () => boatos.reduce((t, b) => t + (b.bom ? 1 : -1), 0);
 const precoCompra = id => Math.max(1, Math.round(PRECOS[id] * (fama() >= 2 ? 0.8 : fama() <= -2 ? 1.25 : 1)));
 // Chefão: liberado quando as três missões do quadro são concluídas
 const CHEFES = { iza: "Rainha dos Espinhos", jub: "Dragão de Gelo", bab: "Faraó das Areias" };
-let feitas = new Set(), chefe = "", venceu = false;
+let feitas = new Set(), chefe = "", venceu = false, etapas = {}, exigeEtapas = false;
+const ETAPA = /\[\s*ETAPA\s*:\s*([^\]]+?)\s*\]/gi;
 const semPonto = t => igual(t).replace(/[."']+$/g, "").trim();
 const chefeLiberado = () => missoes.length > 0 && missoes.every(m => feitas.has(semPonto(m)));
 function lerProgresso(lista) {
   const textos = lista.filter(m => m.quem === "Narrador").map(m => m.texto);
-  feitas = new Set(textos.flatMap(t => [...t.matchAll(CONCLUIDA)].map(x => semPonto(x[1]))));
+  feitas = new Set(); etapas = {};
+  for (const t of textos) {
+    // conclusão só vale com as três etapas vencidas em respostas anteriores
+    for (const [, m] of t.matchAll(CONCLUIDA))
+      if (!exigeEtapas || etapas[semPonto(m)] >= 3) feitas.add(semPonto(m));
+    // no máximo uma etapa de cada missão por resposta
+    for (const m of new Set([...t.matchAll(ETAPA)].map(x => semPonto(x[1])))) etapas[m] = Math.min(3, (etapas[m] || 0) + 1);
+  }
   // só vale depois do chefão liberado
   venceu = chefeLiberado() && luta?.forca === "chefe" && luta.vida === 0;
 }
 // ===== Batalha: a vida do inimigo é contada pelo jogo, a partir das mensagens =====
-const VIDA = { fraco: 4, medio: 7, forte: 10, chefe: 18 };
+const VIDA = { fraco: 6, medio: 10, forte: 15, chefe: 26 };
 const FORCA_DADO = [0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 5];
 let luta = null;
 const emLuta = () => !!luta && luta.vida > 0;
@@ -946,12 +956,12 @@ const FIGURAS = [
 ];
 const figuraDe = nome => FIGURAS.find(([, r]) => r.test(igual(nome)))?.[0];
 function desenharVida() {
-  let barra = $("vidaInimigo");
-  if (!emLuta()) return barra?.remove();
+  let barra = $("vidaInimigo"), quadro = $("figuraInimigo");
+  if (!emLuta()) { barra?.remove(); quadro?.remove(); return; }
   if (!barra) {
     barra = el("div", "");
     barra.id = "vidaInimigo";
-    barra.style.cssText = "width:100%;max-width:600px;margin:0 auto;padding:6px 10px;box-sizing:border-box;background:#2b1a0ef2;color:#fff1cc;border:3px solid #543018;border-radius:8px;text-align:center;font-weight:bold";
+    barra.style.cssText = "position:fixed;top:calc(env(safe-area-inset-top, 0px) + 48px);left:48px;right:48px;max-width:420px;margin:0 auto;z-index:4;pointer-events:none;padding:4px 8px;background:#2b1a0ef2;color:#fff1cc;border:3px solid #543018;border-radius:8px;text-align:center;font-size:14px;font-weight:bold";
     $("rodada").before(barra);
   }
   const antes = Number(barra.dataset.vida);
@@ -959,16 +969,23 @@ function desenharVida() {
   fundo.style.cssText = "height:12px;margin-top:4px;background:#000;border-radius:6px;overflow:hidden";
   cheio.style.cssText = `height:100%;width:${100 * luta.vida / luta.max}%;background:#c0261b`;
   fundo.append(cheio);
-  barra.replaceChildren(el("span", `⚔️ ${luta.nome} · ${luta.vida}/${luta.max}`), fundo);
-  const figura = figuraDe(luta.nome);
-  if (figura) {
-    const img = el("img", "");
-    img.src = `assets/inimigo-${figura}.webp`; img.alt = luta.nome;
-    img.style.cssText = "display:block;height:min(160px,22vh);max-width:100%;object-fit:contain;margin:0 auto 4px;image-rendering:pixelated";
-    barra.prepend(img);
-  }
+  const vez = estado && vezDe();
+  const turno = el("div", vez ? `Turno ${estado.turno || 1} · ${vez === auth.currentUser.uid ? "Sua vez" : "Vez de " + nomeDe(vez)}` : "Batalha");
+  turno.style.color = "#f2a324";
+  barra.replaceChildren(turno, el("span", `⚔️ ${luta.nome} · ${luta.vida}/${luta.max}`), fundo);
   if (luta.vida < antes) barra.animate([{ translate: "-8px" }, { translate: "8px" }, { translate: "0" }], { duration: 120, iterations: 3 });
   barra.dataset.vida = luta.vida;
+  const figura = figuraDe(luta.nome);
+  if (!figura) return quadro?.remove();
+  if (!quadro) {
+    quadro = el("img", "");
+    quadro.id = "figuraInimigo";
+    quadro.style.cssText = "display:block;height:min(150px,20vh);max-width:100%;object-fit:contain;margin:0 auto;image-rendering:pixelated";
+    $("rodada").before(quadro);
+  }
+  const src = `assets/inimigo-${figura}.webp`;
+  if (quadro.getAttribute("src") !== src) quadro.src = src;
+  quadro.alt = luta.nome;
 }
 function lerBoatos(lista) {
   boatos = lista.filter(m => m.quem === "Narrador")
@@ -987,6 +1004,21 @@ const pulsos = {}, INICIAL = { n: 1, fase: "propor" };
 
 const ativos = () => jogadores.filter(j => j.id === auth.currentUser.uid || Date.now() - pulsos[j.id].em < 45000);
 const daRodada = j => j.n === estado.n;
+// ===== Turnos: cada herói age na sua vez e, depois do último, o inimigo ataca =====
+const ordem = () => ativos().map(j => j.id).sort();
+function vezDe() {
+  const fila = ordem();
+  return fila.find(id => !estado.vez || id >= estado.vez) || fila[0];
+}
+const nomeDe = id => jogadores.find(j => j.id === id)?.nome || meu.nome;
+function turnoDe(uid, texto) {
+  const fila = ordem(), i = fila.indexOf(uid), ultimo = i === fila.length - 1, turno = estado.turno || 1;
+  const semGolpe = texto === "defende" || /^uso (po[çc][ãa]o|erva|p[ãa]o|queijo|ma[çc][ãa])/i.test(texto);
+  return { n: estado.n, fase: "agir", vez: uid, turno, opcao: { uid: texto ? uid : auth.currentUser.uid,
+    nome: nomeDe(uid), luta: true, ataques: semGolpe ? 0 : 1, ultimo, prox: fila[(i + 1) % fila.length], turnoProx: ultimo ? turno + 1 : turno,
+    texto: `Rodada de batalha — Turno ${turno}, ${nomeDe(uid)}: ${texto}` } };
+}
+const proxima = o => ({ n: estado.n + 1, fase: "propor", ...(o.luta ? { vez: o.prox, turno: o.turnoProx } : {}) });
 
 // Só avança se ninguém tiver avançado antes
 const avancar = (de, para) => runTransaction(db, async t => {
@@ -1016,15 +1048,13 @@ async function iniciarRodada(codigo) {
 function conferir(forcar) {
   if (!estado || morto) return;
   const vivos = ativos();
-  if (estado.fase === "propor") {
+  if (estado.fase === "propor" && emLuta()) {
+    const j = vivos.find(x => x.id === vezDe());
+    if (j && daRodada(j) && j.texto) executar(() => avancar(estado, turnoDe(j.id, j.texto)));
+  } else if (estado.fase === "propor") {
     const opcoes = vivos.filter(j => daRodada(j) && j.texto).map(j => ({ uid: j.id, nome: j.nome, texto: j.texto }));
     if (opcoes.length && (forcar || vivos.every(j => daRodada(j) && j.texto)))
-      // na batalha não há votação: todas as ações valem, com um só dado
-      executar(() => avancar(estado, emLuta()
-        ? { n: estado.n, fase: "agir", opcao: { uid: auth.currentUser.uid, nome: "Grupo", luta: true,
-            ataques: opcoes.filter(o => o.texto !== "defende").length,
-            texto: "Rodada de batalha — " + opcoes.map(o => `${o.nome}: ${o.texto}`).join("; ") } }
-        : opcoes.length === 1
+      executar(() => avancar(estado, opcoes.length === 1
         ? { n: estado.n, fase: "agir", opcao: opcoes[0] }
         : { n: estado.n, fase: "votar", opcoes }));
   } else if (estado.fase === "votar") {
@@ -1048,10 +1078,12 @@ function desenharRodada() {
   const enviei = daRodada(meuDoc) && !!meuDoc.texto, votei = daRodada(meuDoc) ? meuDoc.voto : null;
   const chefe = vivos.some(j => j.id === dono) ? dono : vivos.map(j => j.id).sort()[0];
   const feitos = vivos.filter(j => daRodada(j) && (estado.fase === "votar" ? j.voto : j.texto)).length;
-  const chave = JSON.stringify([estado, enviei, votei, chefe, feitos, vivos.length, narrando, emLuta()]);
-  $("enviar").disabled = estado.fase !== "propor" || enviei;
+  const vez = emLuta() ? vezDe() : null, esperaVez = !!vez && vez !== eu;
+  desenharVida();
+  const chave = JSON.stringify([estado, enviei, votei, chefe, feitos, vivos.length, narrando, emLuta(), vez]);
+  $("enviar").disabled = estado.fase !== "propor" || enviei || esperaVez;
   $("acao").disabled = $("enviar").disabled;
-  $("acao").placeholder = estado.fase !== "propor" ? "Aguarde a próxima rodada" : enviei ? "Ação enviada" : emLuta() ? "Ou escreva um truque / use um item" : "Sua sugestão de ação";
+  $("acao").placeholder = estado.fase !== "propor" ? "Aguarde a próxima rodada" : esperaVez ? `Vez de ${nomeDe(vez)}` : enviei ? "Ação enviada" : emLuta() ? "Ou escreva um truque / use um item" : "Sua sugestão de ação";
   if (chave === desenho) return;
   desenho = chave;
   document.body.classList.toggle("votando", estado.fase === "votar");
@@ -1063,10 +1095,20 @@ function desenharRodada() {
     return f;
   };
   if (estado.fase === "propor") {
-    if (emLuta() && !enviei) for (const [rotuloBotao, texto] of [["⚔️ Atacar", "ataca"], ["🛡️ Defender", "defende"]])
-      itens.push(el("button", rotuloBotao, () => setDoc(minhaVez, { n: estado.n, texto, voto: null }, { merge: true })));
-    if (enviei) itens.push(el("p", `Aguardando as ações: ${feitos}/${vivos.length}`));
-    if (eu === chefe && feitos && feitos < vivos.length) itens.push(el("button", emLuta() ? "Lutar sem esperar" : "Votar sem esperar", () => conferir(true)));
+    if (emLuta()) {
+      itens.push(el("p", esperaVez ? `Aguardando ${nomeDe(vez)}...` : enviei ? "Ação enviada" : "Sua vez!"));
+      if (!esperaVez && !enviei) for (const [rotuloBotao, texto] of [["⚔️ Atacar", "ataca"], ["🛡️ Defender", "defende"]])
+        itens.push(el("button", rotuloBotao, () => setDoc(minhaVez, { n: estado.n, texto, voto: null }, { merge: true })));
+      if (eu === chefe && esperaVez) itens.push(el("button", "Pular a vez", () => {
+        const pulo = turnoDe(vez, "");
+        pulo.opcao.ataques = 0;
+        pulo.opcao.texto += "perde a vez";
+        return avancar(estado, pulo);
+      }));
+    } else {
+      if (enviei) itens.push(el("p", `Aguardando as ações: ${feitos}/${vivos.length}`));
+      if (eu === chefe && feitos && feitos < vivos.length) itens.push(el("button", "Votar sem esperar", () => conferir(true)));
+    }
   } else if (estado.fase === "votar") {
     itens.push(el("p", `Vote na ação: ${feitos}/${vivos.length}`));
     const folhas = el("div", "");
@@ -1084,7 +1126,7 @@ function desenharRodada() {
     const folhas = el("div", "");
     folhas.className = "folhas";
     folhas.append(folha(o));
-    itens.push(el("p", o.luta ? "Rodada de batalha" : "Ação vencedora"), folhas);
+    itens.push(el("p", o.luta ? `Turno de ${o.nome}` : "Ação vencedora"), folhas);
     const semDado = semRisco(o) || estado.dado != null;
     if (semDado) itens.push(el("p", "O narrador está respondendo..."));
     if (o.uid === eu) {
@@ -1094,7 +1136,7 @@ function desenharRodada() {
     } else {
       if (!semDado) itens.push(el("p", `Aguardando ${o.nome} jogar o dado...`));
       if (eu === chefe && !vivos.some(j => j.id === o.uid))
-        itens.push(el("button", "Pular rodada", () => avancar(estado, { n: estado.n + 1, fase: "propor" })));
+        itens.push(el("button", "Pular rodada", () => avancar(estado, proxima(o))));
     }
   }
   $("rodada").classList.toggle("mesa", estado.fase !== "propor");
@@ -1117,7 +1159,8 @@ async function jogar() {
       await setDoc(estadoRef, { ...rodada, dado });
       const luta_ = rodada.opcao.luta;
       if (!missao && !luta_) await usarItem(rodada.opcao.texto); // na batalha, cada um já gastou o seu
-      const golpe = luta_ ? ` [GOLPE: ${calcularGolpe(dado, rodada.opcao.ataques)}]` : "";
+      const dano = luta_ ? calcularGolpe(dado, rodada.opcao.ataques) : 0;
+      const golpe = luta_ ? ` [GOLPE: ${dano}]${rodada.opcao.ultimo && luta && luta.vida > dano ? " Agora o inimigo ataca!" : ""}` : "";
       await addDoc(msgs, { quem: meu.nome, texto: missao ? rodada.opcao.texto : `${rodada.opcao.texto} [🎲 ${dado}/20]${viagem ? " (viagem)" : golpe}`, t: serverTimestamp(),
         ...(luta_ ? {} : { retrato: comRoupa(aparencia(meu.raca || undefined, meu.sexo || undefined, meu.cabelo), meu.roupa) }) });
     }
@@ -1142,6 +1185,7 @@ async function jogar() {
         chefe: chefeLiberado() ? chefe : "",
         chefeVencido: venceu,
         concluidas: missoes.filter(m => feitas.has(semPonto(m))),
+        andamento: exigeEtapas ? Object.fromEntries(missoes.map(m => [m, etapas[semPonto(m)] || 0])) : null,
         fichas: lidas.docs.map(d => d.data())
       })
     });
@@ -1151,12 +1195,12 @@ async function jogar() {
     }
     if (!r?.ok) {
       feita = rodada.n;
-      await avancar(rodada, { n: rodada.n + 1, fase: "propor" });
+      await avancar(rodada, proxima(rodada.opcao));
       throw new Error("O narrador não respondeu. Envie a ação de novo.");
     }
     await addDoc(msgs, { quem: "Narrador", texto: d.texto, t: serverTimestamp() });
     feita = rodada.n;
-    await avancar(rodada, { n: rodada.n + 1, fase: "propor" });
+    await avancar(rodada, proxima(rodada.opcao));
   } finally { narrando = false; desenho = ""; conferir(); }
 }
 
@@ -1171,7 +1215,8 @@ function abrirQuadro() {
       $("quadro").hidden = true;
       await setDoc(minhaVez, { n: estado.n, texto: `Aceitamos a missão: ${m}`, voto: null }, { merge: true });
     });
-    papel.append(el("span", pronta ? `✔ ${m}` : m));
+    const n = !chefeLiberado() && etapas[semPonto(m)];
+    papel.append(el("span", pronta ? `✔ ${m}` : n ? `${m} (${n}/3)` : m));
     papel.disabled = pronta;
     return papel;
   }));
@@ -1575,7 +1620,7 @@ function vestir(img, nome) {
   visual(nome).then(url => { if (img.dataset.visual === nome) img.src = url; });
 }
 function mostrarConversa(mensagens) {
-  const separar = ({ quem, texto, retrato }) => texto.replace(FEITO, "").replace(MARCA, "").replace(GOLPE, (_, v) => `\n💥 Golpe: ${v} de dano.\n`).replace(INICIO, (_, n) => `\n⚔️ Começa a batalha contra ${n}!\n`).replace(FIM, "\n🏳️ A batalha acabou.\n").replace(CONCLUIDA, (_, m) => `\n✅ Missão concluída: ${m}.\n`).replace(DERROTADO, "\n👑 O chefão do reino foi derrotado!\n").replace(BOATO, (_, s, n, fato) => `\n📜 Boato ${s === "+" ? "bom" : "ruim"}: ${n} ${fato}.\n`).replace(DANO, (_, n, v) => `\n⚔️ ${n} perde ${Math.min(12, v)} PV.\n`).replace(ITEM, (_, n, item) => `\n🎁 ${n} recebe: ${item}.\n`).replace(OURO, (_, n, v) => `\n🪙 ${n} ganha ${Math.min(50, v)} de ouro.\n`).split("\n").filter(l => l.trim()).map(linha => {
+  const separar = ({ quem, texto, retrato }) => texto.replace(FEITO, "").replace(MARCA, "").replace(GOLPE, (_, v) => `\n💥 Golpe: ${v} de dano.\n`).replace(INICIO, (_, n) => `\n⚔️ Começa a batalha contra ${n}!\n`).replace(FIM, "\n🏳️ A batalha acabou.\n").replace(ETAPA, "\n📜 Uma etapa da missão foi vencida!\n").replace(CONCLUIDA, (_, m) => `\n✅ Missão concluída: ${m}.\n`).replace(DERROTADO, "\n👑 O chefão do reino foi derrotado!\n").replace(BOATO, (_, s, n, fato) => `\n📜 Boato ${s === "+" ? "bom" : "ruim"}: ${n} ${fato}.\n`).replace(DANO, (_, n, v) => `\n⚔️ ${n} perde ${Math.min(12, v)} PV.\n`).replace(ITEM, (_, n, item) => `\n🎁 ${n} recebe: ${item}.\n`).replace(OURO, (_, n, v) => `\n🪙 ${n} ganha ${Math.min(50, v)} de ouro.\n`).split("\n").filter(l => l.trim()).map(linha => {
     const fala = quem === "Narrador" && linha.match(/^([^:]{2,25}):\s*(.+)/);
     return { nome: fala ? fala[1].replace(/[*_]/g, "").trim() : quem, texto: fala ? fala[2].replace(/^\*+\s*/, "") : linha, npc: !!fala, retrato: /^(elfo|humano|esqueleto)-(homem|mulher)(-(loiro|castanho|preto|branco))?(\+(r1|r2|a1|a2))?$/.test(retrato) ? retrato : "" };
   });
