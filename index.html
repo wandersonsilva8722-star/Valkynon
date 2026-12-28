@@ -906,7 +906,6 @@ const precoCompra = id => Math.max(1, Math.round(PRECOS[id] * (fama() >= 2 ? 0.8
 // Chefão: liberado quando as três missões do quadro são concluídas
 const CHEFES = { iza: "Rainha dos Espinhos", jub: "Dragão de Gelo", bab: "Faraó das Areias" };
 let feitas = new Set(), chefe = "", venceu = false, etapas = {}, exigeEtapas = false;
-const ETAPA = /\[\s*ETAPA\s*:\s*([^\]]+?)\s*\]/gi;
 const semPonto = t => igual(t).replace(/[."']+$/g, "").trim();
 const chefeLiberado = () => missoes.length > 0 && missoes.every(m => feitas.has(semPonto(m)));
 function lerProgresso(lista) {
@@ -1399,6 +1398,7 @@ const DANO = /\[\s*DANO\s*:\s*([^\]:]+?)\s*:\s*-?(\d+)\s*\]/gi;
 const ITEM = /\[\s*ITEM\s*:\s*([^\]:]+?)\s*:\s*([^\]]+?)\s*\]/gi;
 // Marcas de boatos, missões e batalha (usadas também pelo módulo acima)
 const BOATO = /\[\s*BOATO\s*([+-])\s*:\s*([^\]:]+?)\s*:\s*([^\]]+?)\s*\]/gi;
+const ETAPA = /\[\s*ETAPA\s*:\s*([^\]]+?)\s*\]/gi;
 const CONCLUIDA = /\[\s*CONCLUIDA\s*:\s*([^\]]+?)\s*\]/gi;
 const DERROTADO = /\[\s*CHEFE DERROTADO\s*\]/gi;
 const INICIO = /\[\s*BATALHA\s*:\s*([^\]:]+?)\s*:\s*([^\]]+?)\s*\]/gi;
